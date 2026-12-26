@@ -39,7 +39,7 @@ export function swapAlternative(x: ItineraryItem, index: number): Partial<Itiner
   const alt = x.alternatives[index];
   const original: Alternative = {
     name: x.place, map_query: x.map_query, price_text: x.price_text, note: x.note,
-    links: x.links, booking_status: x.booking_status, address: x.address, lat: x.lat, lng: x.lng,
+    links: x.links, booking_status: x.booking_status, address: x.address, lat: x.lat, lng: x.lng, photo_url: x.photo_url,
   };
   return {
     place: alt.name,
@@ -51,6 +51,7 @@ export function swapAlternative(x: ItineraryItem, index: number): Partial<Itiner
     address: alt.address ?? null,
     lat: alt.lat ?? null,
     lng: alt.lng ?? null,
+    photo_url: alt.photo_url ?? null,
     alternatives: x.alternatives.map((a, i) => (i === index ? original : a)),
     hours_checked: false,
     transit_cache: null,

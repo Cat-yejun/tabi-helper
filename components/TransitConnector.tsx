@@ -70,7 +70,7 @@ export default function TransitConnector({ from, to }: { from: ItineraryItem; to
           {err && <p className="text-torii">{err}</p>}
           {info && (
             <div className="space-y-1.5">
-              <p className="text-muted">도보 {info.duration}{info.distance ? ` · ${info.distance}` : ""}</p>
+              <p className="text-muted">도보 {info.duration}{info.distance ? `, ${info.distance}` : ""}</p>
               <div className="flex flex-wrap gap-x-4">
                 <Link className="link" href={`/map?fromName=${encodeURIComponent(fromQ)}&toName=${encodeURIComponent(toQ)}`}>
                   지도에서 도보 경로

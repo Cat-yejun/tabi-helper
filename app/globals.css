@@ -192,7 +192,7 @@ button {
   inset: 0;
   border-radius: inherit;
   background: var(--tone, #9cc3cf);
-  opacity: 0.3;
+  opacity: 0.16;
   mask: url(/embroidery/paper-rosette.svg) 115% 40px / 300px no-repeat, url(/embroidery/paper-waves.svg) 0 0 / 344px 248px;
   pointer-events: none;
 }

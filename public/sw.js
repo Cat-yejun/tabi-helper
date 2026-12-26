@@ -55,12 +55,12 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-// 큰 손글씨 글꼴은 첫 화면과 설치를 막지 않도록 나중에 저장한다
+// 큰 손글씨 글꼴과 장소 사진은 첫 화면과 설치를 막지 않도록 나중에 저장한다
 self.addEventListener("message", (event) => {
-  const fonts = Array.isArray(event.data) ? event.data : [];
+  const files = Array.isArray(event.data) ? event.data : [];
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    for (const url of [...LARGE, ...fonts]) if (!(await cache.match(url))) await cache.add(url).catch(() => {});
+    for (const url of [...LARGE, ...files]) if (!(await cache.match(url))) await cache.add(url).catch(() => {});
   })());
 });
 
@@ -85,7 +85,10 @@ async function page(request, path) {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  if (request.method !== "GET") return;
+  // 일정에 붙인 장소 사진만 저장한다. 영수증이나 일기 사진은 건드리지 않는다
+  if (/\/storage\/v1\/object\/public\/photos\/[^/]+\/places\//.test(url.pathname)) return event.respondWith(cacheFirst(request));
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") event.respondWith(page(request, url.pathname));
   else if (/^\/(_next\/static|embroidery|icons)\//.test(url.pathname)) event.respondWith(cacheFirst(request));
 });

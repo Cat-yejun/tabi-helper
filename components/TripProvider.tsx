@@ -145,6 +145,15 @@ export default function TripProvider({ userId, children }: { userId: string; chi
     if (bundle) saveBundle(userId, bundle);
   }, [userId, bundle]);
 
+  // 아직 열지 않은 날짜의 장소 사진도 오프라인에서 보이도록 서비스 워커에 맡긴다
+  const photos = useMemo(
+    () => [...new Set(Object.values(bundle?.data ?? {}).flatMap((d) => d.items.flatMap((x) => (x.photo_url ? [x.photo_url] : []))))].join("\n"),
+    [bundle]
+  );
+  useEffect(() => {
+    if (photos) navigator.serviceWorker?.ready.then((r) => r.active?.postMessage(photos.split("\n")));
+  }, [photos]);
+
   const selectTrip = useCallback((id: string) => {
     writeLocal(TRIP_KEY, id);
     setTripId(id);
@@ -195,7 +204,7 @@ export function OfflineBanner() {
   const when = at && (at.date === todayInTokyo() ? at.time : `${at.date.slice(5).replace("-", ".")} ${at.time}`);
   return (
     <p role="status" className="banner">
-      <b>오프라인{when ? ` · ${when}에 저장한 내용` : ""}</b> 연결되면 수정할 수 있어요
+      <b>인터넷 연결이 없어요.</b> {when ? `${when}에 저장한 내용이에요. ` : ""}연결되면 고칠 수 있어요.
     </p>
   );
 }

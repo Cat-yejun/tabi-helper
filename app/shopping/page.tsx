@@ -117,7 +117,7 @@ export default function ShoppingPage() {
           <>
       <PageTitle
         title="쇼핑"
-        subtitle={items.length ? `${trip.title} · ${items.filter((x) => x.checked).length}/${items.length} 구매` : trip.title}
+        subtitle={items.length ? `${items.length}개 중 ${items.filter((x) => x.checked).length}개를 샀어요` : trip.title}
         right={items.some((x) => x.checked) && !offline ? <button className="link text-sm text-torii" onClick={clearChecked}>완료 비우기</button> : undefined}
       />
         {items.length > 0 && (

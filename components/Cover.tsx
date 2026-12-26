@@ -31,11 +31,10 @@ export default function Cover({ trip, people, onOpen }: { trip: Itinerary; peopl
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={EMBLEM} alt="" className="my-9 w-[226px] max-w-[60%]" />
       <p className="text-3xl font-extrabold text-white">{trip.city || trip.title}</p>
-      <p className="mb-8 mt-1 font-medium">
-        {start}{end && end !== start ? ` – ${end}` : ""}{people > 0 && ` · 가족 ${people}명`}
-      </p>
+      <p className="mt-1 font-medium">{start}{end && end !== start ? ` – ${end}` : ""}</p>
+      {people > 0 && <p className="font-medium">가족 {people}명</p>}
       <button
-        className="stitch max-w-[290px]"
+        className="stitch mt-8 max-w-[290px]"
         onClick={() => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? onOpen() : setOpening(true))}
       >
         <span>펼치기</span>

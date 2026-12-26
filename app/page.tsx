@@ -5,8 +5,10 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import Checklist from "@/components/Checklist";
 import Cover from "@/components/Cover";
+import Icon from "@/components/Icon";
 import NoTrip from "@/components/NoTrip";
 import Passport, { DayTabs } from "@/components/Passport";
+import PlacePhoto from "@/components/PlacePhoto";
 import ShowJapanese from "@/components/ShowJapanese";
 import Stamp from "@/components/Stamp";
 import { useTokyoNow, useTrip } from "@/components/TripProvider";
@@ -65,10 +67,10 @@ export default function TodayPage() {
         top={
           <div className="flex items-center gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={patch.src} alt={patch.alt} className="patch w-[32%] max-w-[118px]" />
+            <img src={patch.src} alt={patch.alt} className={`patch ${inTrip ? "w-[72px]" : "w-[32%] max-w-[118px]"}`} />
             <div className="min-w-0 flex-1">
               <p className="text-xl font-extrabold leading-snug">{trip.title}</p>
-              {trip.lodging?.name && <p className="mt-1.5 text-sm">{trip.lodging.name}</p>}
+              {!inTrip && trip.lodging?.name && <p className="mt-1.5 text-sm">{trip.lodging.name}</p>}
               <p className="mt-0.5 text-sm">{status}</p>
             </div>
           </div>
@@ -87,10 +89,11 @@ export default function TodayPage() {
                 <Now key={item.id} primary={i === 0} last={i === all.length - 1} pick={{ ...pick, item }} today={now.date} />
               ))
             )}
-            {inTrip && optional.length > 0 && (
-              <button className="link mt-3" onClick={() => fold(!folded)}>
-                {folded ? `건너뛴 선택 일정 ${optional.length}개 다시 보기` : `남은 선택 일정 ${optional.length}개 건너뛰기`}
-              </button>
+            {inTrip && folded && optional.length > 0 && (
+              <button className="link mt-3" onClick={() => fold(false)}>건너뛴 선택 일정 {optional.length}개 다시 보기</button>
+            )}
+            {inTrip && !folded && (pick.kind === "now" || pick.kind === "next") && (pick.items.every((x) => x.is_optional) || pick.following?.is_optional) && (
+              <button className="link mt-3" onClick={() => fold(true)}>오늘 남은 선택 일정 건너뛰기</button>
             )}
           </>
         }
@@ -125,8 +128,11 @@ function Now({ pick, today, primary, last }: { pick: Extract<NowNext, { item: It
   const { item } = pick;
   const following = pick.kind === "tomorrow" ? null : pick.following;
   const query = placeQuery(item);
-  const route = item.category === "이동" ? item.links.find((link) => link.label === "이동 경로") : undefined;
+  const move = item.category === "이동";
+  const route = move ? item.links.find((link) => link.label === "이동 경로") : undefined;
   const Heading = primary ? "h1" : "h2";
+  // 인원수는 일정 화면에 있으니 "부모님"처럼 누가 가는지만 보여준다
+  const who = item.people_note && !/\d+명$/.test(item.people_note) ? item.people_note : null;
 
   useEffect(() => {
     if (!stamped) return;
@@ -134,43 +140,56 @@ function Now({ pick, today, primary, last }: { pick: Extract<NowNext, { item: It
     return () => clearTimeout(id);
   }, [stamped]);
 
-  const time = item.time ? `${item.time}${item.end_time ? `–${item.end_time}` : ""}` : "";
+  const time = item.time ? (item.end_time ? `${item.time}부터 ${item.end_time}까지` : `${item.time}부터`) : "";
   const when =
-    pick.kind === "now" ? `지금 · ${time}`
-    : pick.kind === "next" ? (item.time ? (item.category === "이동" ? `다음 · ${time}` : `${item.time}까지 도착`) : "시간 나는 대로")
+    pick.kind === "now" ? `지금, ${item.end_time ? `${item.end_time}까지` : time}`
+    : pick.kind === "next" ? (item.time ? (item.category === "이동" ? `${item.time}에 출발` : `${item.time}까지 도착`) : "시간 나는 대로")
     : `${daysBetween(today, item.day_date!) === 1 ? "내일" : formatDay(item.day_date!)} ${time}`;
 
   function stamp() {
     const visited_at = new Date().toISOString();
-    if (item.category !== "이동") setStamped({ ...item, visited_at });
+    if (!move) setStamped({ ...item, visited_at });
     updateItem(item.id, { visited_at });
   }
 
   return (
     <section className="current-stop">
-      <Heading className="text-[27px] font-extrabold leading-tight">{item.place}</Heading>
-      <p className="mb-2 mt-1 font-extrabold text-torii">{when}</p>
-      {query !== item.place && <p lang="ja" className="text-muted">{query}</p>}
-      {item.note && <p className="text-muted">{item.note}</p>}
-      {(item.price_text || item.people_note) && (
-        <p className="text-muted">{[item.price_text, item.people_note].filter(Boolean).join(" · ")}</p>
+      <div className="mb-3 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <Heading className="text-[27px] font-extrabold leading-tight">{item.place}</Heading>
+          <p className="mt-1 font-extrabold text-torii">{when}</p>
+        </div>
+        {item.photo_url && <PlacePhoto src={item.photo_url} className="h-[84px] w-[106px]" />}
+      </div>
+      {item.note && <p>{item.note}</p>}
+      {(item.price_text || who) && (
+        <p className="mt-1 flex flex-wrap gap-x-4 text-muted">
+          {item.price_text && <span>{item.price_text}</span>}
+          {who && <span>{who}</span>}
+        </p>
       )}
-      {item.booking_status === "needed" && <p className="font-bold text-torii">아직 예약 전이에요</p>}
+      {(item.booking_status === "needed" || needsHoursCheck(item, today)) && (
+        <p className="mt-1 flex flex-wrap gap-x-4 font-bold">
+          {item.booking_status === "needed" && <span className="text-torii">예약 전</span>}
+          {needsHoursCheck(item, today) && <span className="text-amber">{hoursLabel(item)}</span>}
+        </p>
+      )}
 
       <a className="stitch mt-4" href={route?.url || transitUrl(query)} target="_blank" rel="noopener noreferrer"><span>{route ? "이동 경로 열기" : "전철 길찾기"}</span></a>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button className="btn-ghost flex-1 basis-32 px-2" onClick={() => setShowing(true)}>일본어로 보여주기</button>
         {pick.kind !== "tomorrow" && (
-          <button className={item.category === "이동" ? "link flex-1 basis-32 justify-center" : "btn-ghost flex-1 basis-32 px-2"} onClick={stamp} disabled={offline}>{item.category === "이동" ? "이동 완료" : "도장 찍기"}</button>
+          <button className="btn-primary !min-h-[54px] flex-1 basis-32 px-2" onClick={stamp} disabled={offline}>
+            <Icon name={move ? "done" : "stamp"} size={28} />{move ? "이동 완료" : "도장 찍기"}
+          </button>
         )}
+        <button className="btn-ghost flex-1 basis-32 px-2" onClick={() => setShowing(true)}>일본어로 보여주기</button>
         {!item.visited_at && item.alternatives.map((a, i) => (
           <button key={i} className="btn-ghost basis-full" disabled={offline} onClick={() => updateItem(item.id, swapAlternative(item, i))}>
-            대안으로 바꾸기: {a.name}
+            대신 {a.name} 가기
           </button>
         ))}
       </div>
 
-      {needsHoursCheck(item, today) && <p className="notice mt-4">{hoursLabel(item)}이에요. 가기 전에 영업시간을 확인해 주세요.</p>}
       {last && following && <p className="memo mt-5">다음은 {following.time ? `${following.time} ` : ""}{following.place}</p>}
 
       {showing && <ShowJapanese query={query} onClose={() => setShowing(false)} />}

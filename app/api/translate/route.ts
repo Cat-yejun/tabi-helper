@@ -24,7 +24,8 @@ export const POST = withAuth(async (req: NextRequest) => {
             {
               type: "text",
               text:
-                "사진 속 글자(주로 일본어)를 읽어 JSON 으로만 답해. 설명·코드펜스 없이 JSON 객체 하나.\n" +
+                "사진 속 글자(주로 일본어)를 읽어 JSON 으로만 답해. 설명과 코드펜스 없이 JSON 객체 하나.\n" +
+                "translation 과 explanation 에는 이모지와 가운뎃점(U+00B7)을 쓰지 마.\n" +
                 "스키마: {original: string(사진 속 원문 그대로, 줄바꿈 유지), " +
                 "reading: string(후리가나/로마자 발음, 없으면 ''), " +
                 "translation: string(자연스러운 한국어 번역), " +

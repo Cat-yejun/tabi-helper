@@ -181,6 +181,7 @@ function ExpensesInner() {
 
   async function remove(id: string) {
     if (!confirm("이 지출과 영수증 기록을 삭제할까요?")) return;
+    setDraft(null);
     const { error } = await supabase.from("expenses").delete().eq("id", id);
     if (error) alert("지출 기록을 삭제하지 못했어요: " + error.message);
     await refresh();
@@ -297,14 +298,14 @@ function ExpensesInner() {
                   </div>
                   <div className="space-y-2">
                     {rows.map((e) => (
-                      <ExpenseCard key={e.id} e={e} onZoom={setLightbox} onEdit={editExisting} onRemove={remove} />
+                      <ExpenseCard key={e.id} e={e} onZoom={setLightbox} onEdit={editExisting} />
                     ))}
                   </div>
                 </section>
               );
             })
           : filtered.map((e) => (
-              <ExpenseCard key={e.id} e={e} onZoom={setLightbox} onEdit={editExisting} onRemove={remove} />
+              <ExpenseCard key={e.id} e={e} onZoom={setLightbox} onEdit={editExisting} />
             ))}
       </div>
         }
@@ -317,6 +318,7 @@ function ExpensesInner() {
           pendingImage={pendingImage}
           onClose={() => { setDraft(null); setPendingImage(null); }}
           onSave={save}
+          onRemove={remove}
           saving={loading}
         />
       )}
@@ -325,66 +327,43 @@ function ExpensesInner() {
 }
 
 function ExpenseCard({
-  e, onZoom, onEdit, onRemove,
+  e, onZoom, onEdit,
 }: {
   e: Expense;
   onZoom: (url: string) => void;
   onEdit: (e: Expense) => void;
-  onRemove: (id: string) => void;
 }) {
   return (
-    <div className="card p-4">
-      <div className="flex items-start gap-3">
-        {e.image_url && (
-          <button onClick={() => onZoom(e.image_url!)} className="shrink-0" aria-label={`${e.store || "영수증"} 사진 확대`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={e.image_url} alt="" className="h-14 w-14 rounded-lg object-cover" />
-          </button>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <CategoryChip value={e.category} />
-                <p className="break-words font-medium text-ink">{e.store || "이름 없음"}</p>
-              </div>
-              <p className="mt-0.5 text-xs text-muted">
-                {formatMonthDay(e.purchase_date)}{e.purchase_time ? ` ${e.purchase_time}` : ""}
-              </p>
-            </div>
-            <p className="shrink-0 text-lg font-bold text-ink">
-              {formatMoney(e.total || 0, e.currency)}
-            </p>
-          </div>
-        </div>
-      </div>
-      {e.items?.length > 0 && (
-        <ul className="mt-2 space-y-0.5 text-sm text-muted">
-          {e.items.slice(0, 4).map((it, i) => (
-            <li key={i} className="flex justify-between">
-              <span className="break-words">{it.name}{it.qty && it.qty > 1 ? ` ×${it.qty}` : ""}</span>
-              <span>{formatMoney(Number(it.price) || 0, e.currency)}</span>
-            </li>
-          ))}
-          {e.items.length > 4 && <li className="text-xs">외 {e.items.length - 4}개</li>}
-        </ul>
+    <div className="flex items-center gap-3 border-b border-line">
+      {e.image_url && (
+        <button onClick={() => onZoom(e.image_url!)} className="shrink-0" aria-label={`${e.store || "영수증"} 사진 확대`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={e.image_url} alt="" className="h-14 w-14 rounded-lg object-cover" />
+        </button>
       )}
-      <div className="mt-3 flex gap-2">
-        <button className="btn-ghost flex-1 text-sm" onClick={() => onEdit(e)}>수정</button>
-        <button className="btn-ghost text-sm text-torii" onClick={() => onRemove(e.id)}>삭제</button>
-      </div>
+      <button className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3.5 text-left" onClick={() => onEdit(e)}>
+        <span className="min-w-0">
+          <span className="block break-words font-bold">{e.store || "이름 없음"}</span>
+          <span className="flex flex-wrap gap-x-3 text-sm text-muted">
+            <span>{formatMonthDay(e.purchase_date)}{e.purchase_time ? ` ${e.purchase_time}` : ""}</span>
+            <CategoryChip value={e.category} />
+          </span>
+        </span>
+        <span className="shrink-0 text-lg font-extrabold">{formatMoney(e.total || 0, e.currency)}</span>
+      </button>
     </div>
   );
 }
 
 function EditSheet({
-  draft, setDraft, pendingImage, onClose, onSave, saving,
+  draft, setDraft, pendingImage, onClose, onSave, onRemove, saving,
 }: {
   draft: Draft;
   setDraft: (d: Draft) => void;
   pendingImage: string | null;
   onClose: () => void;
   onSave: () => void;
+  onRemove: (id: string) => void;
   saving: boolean;
 }) {
   const up = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
@@ -470,6 +449,9 @@ function EditSheet({
           </label>
         </div>
 
+        {draft.id && (
+          <button className="link mt-3 text-torii" disabled={saving} onClick={() => onRemove(draft.id!)}>이 기록 삭제</button>
+        )}
         <div className="sticky bottom-0 mt-4 flex gap-2 bg-paper pt-2">
           <button className="btn-ghost flex-1" onClick={onClose} disabled={saving}>취소</button>
           <button className="btn-primary flex-1" onClick={onSave} disabled={saving}>{saving ? "저장 중…" : "저장"}</button>

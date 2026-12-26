@@ -8,8 +8,8 @@ import { InkFilter } from "@/components/Stamp";
 const noto = Noto_Sans_KR({ variable: "--font-noto", display: "swap", preload: false });
 
 export const metadata: Metadata = {
-  title: "Tabi · 여행권",
-  description: "일정 · 가계부 · 번역 · 길찾기를 담은 여행 노트",
+  title: "Tabi 여행권",
+  description: "일정, 가계부, 번역, 길찾기를 담은 여행 노트",
   appleWebApp: { capable: true, title: "Tabi", statusBarStyle: "default" },
   icons: { icon: "/icons/app-192.png", apple: "/icons/app-180.png" },
 };

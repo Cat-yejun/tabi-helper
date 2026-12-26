@@ -7,6 +7,7 @@ import AISheet from "@/components/AISheet";
 import Icon from "@/components/Icon";
 import NoTrip from "@/components/NoTrip";
 import Passport, { DayTabs, UNDATED } from "@/components/Passport";
+import PlacePhoto from "@/components/PlacePhoto";
 import Stamp from "@/components/Stamp";
 import TransitConnector from "@/components/TransitConnector";
 import TripPicker from "@/components/TripPicker";
@@ -56,8 +57,7 @@ function ItineraryInner() {
   const changes = counts.filter((x, i) => i === 0 || x.n !== counts[i - 1].n);
   const people = changes.length > 1
     ? `처음에는 ${changes[0].n}명, ${changes.slice(1).map((x) => `${x.time ? `${x.time}부터` : "나중에"} ${x.n}명`).join(", ")}이 함께 움직여요.`
-    : changes.length || data.people.length ? `${changes[0]?.n ?? data.people.length}명이 함께 움직여요.` : "";
-  const dinner = list.find((x) => x.category === "식사" && (clock(x.time) || "") >= "17:00");
+    : "";
 
   async function saveItem() {
     if (!editing || !trip) return;
@@ -118,16 +118,17 @@ function ItineraryInner() {
               <h1 className="page-title">{day === UNDATED ? "날짜 미정" : formatDay(day)}</h1>
               <p className="mb-3 mt-1 text-[17px] font-bold leading-snug text-transit">{dayTitle(list)}</p>
               {people && <p className="text-sm">{people}</p>}
-              {dinner && <p className="mt-1 text-sm">저녁은 {dinner.place}에서 먹어요.</p>}
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={patch.src} alt={patch.alt} className="patch w-[38%] max-w-[142px]" />
+            <img src={patch.src} alt={patch.alt} className="patch w-[30%] max-w-[112px]" />
           </div>
         }
         bottom={
           <>
-            {list.length === 0 && <p className="py-4 text-muted">이날은 아직 일정이 없어요.</p>}
-            <div className="stitched">
+            <p className="text-sm text-muted">
+              {list.length ? "장소를 누르면 길찾기와 자세한 내용이 나와요." : "이날은 아직 일정이 없어요."}
+            </p>
+            <div className="divide-y divide-line">
               {list.map((it, i) => (
                 <Stop key={it.id} it={it} next={list[i + 1]} today={today} onEdit={() => setEditing(it)} onRemove={() => removeItem(it)} />
               ))}
@@ -174,77 +175,96 @@ function Stop({ it, next, today, onEdit, onRemove }: {
   const [open, setOpen] = useState(false);
   const [pressed, setPressed] = useState(false);
   const unchecked = needsHoursCheck(it, today);
-  const facts = [it.price_text, it.people_note, it.is_optional && "선택"].filter(Boolean).join(" · ");
+  const move = it.category === "이동";
+  const route = move ? it.links.find((l) => l.label === "이동 경로") : undefined;
+  const facts = [it.end_time && `${it.time}부터 ${it.end_time}까지`, it.price_text, it.people_note, it.is_optional && "선택 일정"].filter(Boolean);
 
   function toggleStamp() {
-    if (it.visited_at && !confirm(it.category === "이동" ? "이동 완료 표시를 취소할까요?" : "도장을 취소할까요?")) return;
-    setPressed(!it.visited_at && it.category !== "이동");
+    if (it.visited_at && !confirm(move ? "이동 완료 표시를 취소할까요?" : "도장을 취소할까요?")) return;
+    setPressed(!it.visited_at && !move);
     updateItem(it.id, { visited_at: it.visited_at ? null : new Date().toISOString() });
   }
 
   return (
-    <article className="py-2">
-      <div className="flex items-center gap-2">
-        <button className="flex min-h-[44px] min-w-0 flex-1 flex-wrap items-start gap-x-2 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="w-[3.1em] shrink-0 text-sm font-extrabold text-transit">{it.time || "—"}</span>
-          <span className="min-w-0 flex-1 basis-32">
-            <span className="block text-[16.5px] font-bold leading-snug">{it.place}</span>
-            {it.note && <span className={`text-sm text-muted ${open || it.category === "이동" ? "block" : "line-clamp-2"}`}>{it.note}</span>}
-            {facts && <span className="block text-sm text-muted">{facts}</span>}
-            {it.booking_status !== "none" && (
-              <span className={`block text-sm font-bold ${STATUS_COLOR[it.booking_status]}`}>{BOOKING_LABEL[it.booking_status]}</span>
-            )}
-            {unchecked && <span className="block text-sm font-bold text-amber">{hoursLabel(it)}</span>}
-          </span>
-        </button>
-        <button
-          className={it.category === "이동" ? "link w-[62px] shrink-0 justify-center text-sm" : it.visited_at ? `shrink-0 ${pressed ? "stamp-press" : ""}` : "stamp-blank shrink-0"}
-          disabled={offline} onClick={toggleStamp}
-          aria-label={`${it.place} ${it.category === "이동" ? (it.visited_at ? "이동 완료 취소" : "이동 완료") : (it.visited_at ? "도장 취소" : "도장 찍기")}`}
-        >
-          {it.category === "이동" ? (it.visited_at ? "완료 취소" : "이동 완료") : it.visited_at ? <Stamp item={it} size={70} /> : "도장"}
-        </button>
-      </div>
+    <article>
+      <button className="flex w-full items-start gap-3 py-3.5 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="w-[2.8em] shrink-0 pt-0.5 text-sm font-extrabold text-transit">{it.time || "미정"}</span>
+        <span className="min-w-0 flex-1">
+          <span className={`block leading-snug ${it.visited_at ? "font-medium text-muted" : move ? "font-medium" : "text-[17px] font-extrabold"}`}>{it.place}</span>
+          {it.visited_at ? (
+            <span className="mt-0.5 flex items-center gap-1 text-sm font-bold text-transit"><Icon name="done" size={20} />{move ? "이동 완료" : "다녀왔어요"}</span>
+          ) : !open && (
+            <>
+              {it.note && <span className="mt-0.5 line-clamp-2 text-sm text-muted">{it.note}</span>}
+              {(it.booking_status === "needed" || it.booking_status === "booked") && (
+                <span className={`block text-sm font-bold ${STATUS_COLOR[it.booking_status]}`}>{BOOKING_LABEL[it.booking_status]}</span>
+              )}
+            </>
+          )}
+        </span>
+        {it.photo_url && !open && <PlacePhoto src={it.photo_url} className={`h-[68px] w-[86px] ${it.visited_at ? "opacity-60" : ""}`} />}
+      </button>
 
       {open && (
-        <div className="space-y-2 pb-2 pt-1">
-          {it.end_time && <p className="text-sm text-muted">{it.time}–{it.end_time}</p>}
+        <div className="space-y-3 pb-5">
+          {it.photo_url && <PlacePhoto src={it.photo_url} className="h-44 w-full" />}
+          {it.note && <p>{it.note}</p>}
           {it.address && <p className="text-sm text-muted">{it.address}</p>}
-          <div className="flex flex-wrap gap-x-4">
-            {!(it.category === "이동" && it.links.some((l) => l.label === "이동 경로")) && <a className="link" href={transitUrl(placeQuery(it))} target="_blank" rel="noopener noreferrer">전철 길찾기</a>}
-            <Link className="link" href={`/map?toName=${encodeURIComponent(placeQuery(it))}&useMyLocation=1`}>걸어서 가기</Link>
-            {it.links.map((l) => (
-              <a key={l.url} className={it.category === "이동" && l.label === "이동 경로" ? "stitch order-first w-full" : "link"} href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>
-            ))}
-          </div>
-          <label className="flex items-center gap-3 text-sm">
-            <span className="shrink-0 text-muted">예약</span>
-            <select
-              className="field" value={it.booking_status} disabled={offline}
-              onChange={(e) => updateItem(it.id, { booking_status: e.target.value as BookingStatus })}
-            >
-              {Object.entries(BOOKING_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-          </label>
-          {(unchecked || it.hours_checked) && (
-            <label className="flex min-h-[44px] items-center gap-3 text-sm font-bold">
-              <input
-                type="checkbox" className="h-6 w-6 accent-transit" checked={it.hours_checked} disabled={offline}
-                onChange={(e) => updateItem(it.id, { hours_checked: e.target.checked })}
-              />
-              영업시간을 확인했어요
-            </label>
+          {facts.length > 0 && (
+            <p className="flex flex-wrap gap-x-4 text-sm text-muted">{facts.map((x) => <span key={String(x)}>{x}</span>)}</p>
           )}
+          {(it.booking_status !== "none" || unchecked) && (
+            <p className="flex flex-wrap gap-x-4 text-sm font-bold">
+              {it.booking_status !== "none" && <span className={STATUS_COLOR[it.booking_status]}>{BOOKING_LABEL[it.booking_status]}</span>}
+              {unchecked && <span className="text-amber">{hoursLabel(it)}</span>}
+            </p>
+          )}
+          <a className="stitch" href={route?.url || transitUrl(placeQuery(it))} target="_blank" rel="noopener noreferrer">
+            <span>{route ? "이동 경로 열기" : "전철 길찾기"}</span>
+          </a>
+          {it.visited_at && !move && <span className={`mx-auto block w-fit ${pressed ? "stamp-press" : ""}`}><Stamp item={it} size={96} /></span>}
+          <button className={`w-full ${it.visited_at ? "btn-ghost" : "btn-primary !min-h-[54px]"}`} disabled={offline} onClick={toggleStamp}>
+            <Icon name={move ? "done" : "stamp"} size={28} />
+            {move ? (it.visited_at ? "이동 완료 취소" : "이동 완료") : it.visited_at ? "도장 취소" : "도장 찍기"}
+          </button>
           {!it.visited_at && it.alternatives.map((a, i) => (
             <button key={i} className="btn-ghost w-full" disabled={offline} onClick={() => updateItem(it.id, swapAlternative(it, i))}>
-              대안으로 바꾸기: {a.name}
+              대신 {a.name} 가기
             </button>
           ))}
-          {next && <TransitConnector key={`${placeQuery(it)}>${placeQuery(next)}`} from={it} to={next} />}
-          <div className="grid grid-cols-2 gap-2">
-            <button className="btn-ghost" disabled={offline} onClick={onEdit}>수정</button>
-            <button className="btn-ghost text-torii" disabled={offline} onClick={onRemove}>삭제</button>
+          <div className="flex flex-wrap gap-x-5">
+            <Link className="link" href={`/map?toName=${encodeURIComponent(placeQuery(it))}&useMyLocation=1`}>걸어서 가기</Link>
+            {it.links.filter((l) => l !== route).map((l) => (
+              <a key={l.url} className="link" href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>
+            ))}
           </div>
+          {next && !move && next.category !== "이동" && (
+            <TransitConnector key={`${placeQuery(it)}>${placeQuery(next)}`} from={it} to={next} />
+          )}
+          <details>
+            <summary className="link w-full cursor-pointer !text-muted">예약 상태와 내용 고치기</summary>
+            <div className="space-y-2 pt-1">
+              <select
+                className="field" aria-label="예약 상태" value={it.booking_status} disabled={offline}
+                onChange={(e) => updateItem(it.id, { booking_status: e.target.value as BookingStatus })}
+              >
+                {Object.entries(BOOKING_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+              {(unchecked || it.hours_checked) && (
+                <label className="flex min-h-[44px] items-center gap-3 text-sm font-bold">
+                  <input
+                    type="checkbox" className="h-6 w-6 accent-transit" checked={it.hours_checked} disabled={offline}
+                    onChange={(e) => updateItem(it.id, { hours_checked: e.target.checked })}
+                  />
+                  영업시간을 확인했어요
+                </label>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button className="btn-ghost" disabled={offline} onClick={onEdit}>수정</button>
+                <button className="btn-ghost text-torii" disabled={offline} onClick={onRemove}>삭제</button>
+              </div>
+            </div>
+          </details>
         </div>
       )}
     </article>

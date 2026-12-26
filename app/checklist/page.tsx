@@ -13,7 +13,7 @@ export default function ChecklistPage() {
   return (
     <Passport
       tone={2}
-      top={<PageTitle title="준비 목록" subtitle={`${trip.title} · ${data.checklist.length}개 중 ${done}개 마침`} />}
+      top={<PageTitle title="준비 목록" subtitle={`${data.checklist.length}개 중 ${done}개를 마쳤어요`} />}
       bottom={
         data.checklist.length ? <Checklist items={data.checklist} today={today} /> : <p>이 여행에는 준비 목록이 없어요.</p>
       }

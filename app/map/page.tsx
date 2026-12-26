@@ -240,7 +240,7 @@ function MapInner() {
         {mode === "TRANSIT" ? (
           <div className="space-y-2">
             <div className="rounded-xl bg-amber/10 p-3 text-sm text-ink">
-              일본 대중교통(전철·버스)은 구글 지도 앱에서 가장 정확하게 볼 수 있어요. 아래 버튼을 누르면 출발·도착이 채워진 채로 열려요.
+              전철과 버스 시간은 구글 지도에서 볼 수 있어요. 아래 버튼을 누르면 출발지와 도착지가 채워진 채로 열려요.
             </div>
             {destination.trim() && (
               <a
@@ -306,7 +306,7 @@ function MapInner() {
                   {s.transit.numStops ? ` (${s.transit.numStops}정거장)` : ""}
                 </p>
                 <p className="text-xs text-muted">
-                  {s.transit.departure} 출발 · {s.transit.arrival} 도착 · {s.duration}
+                  {s.transit.departure} 출발, {s.transit.arrival} 도착 ({s.duration})
                 </p>
               </div>
             ) : (
@@ -314,7 +314,7 @@ function MapInner() {
                 <span className="shrink-0 text-xs font-bold text-transit">{s.mode === "WALKING" ? "도보" : "차"}</span>
                 <div className="flex-1">
                   <p className="text-sm text-ink">{s.text}</p>
-                  <p className="text-xs text-muted">{s.distance} · {s.duration}</p>
+                  <p className="text-xs text-muted">{s.distance}, {s.duration}</p>
                 </div>
               </div>
             )}

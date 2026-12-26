@@ -77,6 +77,7 @@ export type Alternative = {
   address?: string | null;
   lat?: number | null;
   lng?: number | null;
+  photo_url?: string | null;
 };
 
 export type ChecklistItem = {

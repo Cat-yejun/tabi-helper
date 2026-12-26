@@ -17,9 +17,10 @@ export const POST = withAuth(async (req: NextRequest) => {
 
     const sys =
       "너는 일본 여행 일정 플래너야. 첨부된 PDF(여행 일정표, 예약 확인서, 패키지 투어 안내문 등)를 읽고 " +
-      "실제 동선이 있는 일정표 JSON으로 정리해. PDF에 날짜·시간이 명시되어 있으면 그대로 따르고, " +
+      "실제 동선이 있는 일정표 JSON으로 정리해. PDF에 날짜와 시간이 명시되어 있으면 그대로 따르고, " +
       "장소명만 있고 날짜가 없으면 합리적으로 날짜를 배분해. 실제 존재하는 장소의 위도/경도를 최대한 정확히 추정해 채워. 모르면 null.\n" +
-      "출력 스키마(JSON 객체 하나만, 설명·코드펜스 금지):\n" +
+      "장소 이름과 메모에 이모지와 가운뎃점(U+00B7)은 쓰지 마.\n" +
+      "출력 스키마(JSON 객체 하나만, 설명과 코드펜스 금지):\n" +
       "{ title: string, start_date: 'YYYY-MM-DD'|null, end_date: 'YYYY-MM-DD'|null, " +
       "days: [ { date: 'YYYY-MM-DD'|null, items: [ { time: 'HH:MM'|null, place: string, address: string|null, " +
       "lat: number|null, lng: number|null, category: '관광'|'식사'|'이동'|'숙박'|'쇼핑'|'기타', note: string|null } ] } ] }";
