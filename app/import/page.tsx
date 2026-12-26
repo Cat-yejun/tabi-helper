@@ -61,13 +61,13 @@ export default function ImportPage() {
           )}
           {file && t && (
             <>
-              <dl className="facts">
-                <div className="wide"><dt>여행</dt><dd>{t.title}</dd></div>
-                <div className="wide"><dt>기간</dt><dd>{formatDay(t.start_date)} – {formatDay(t.end_date)}</dd></div>
-                <div><dt>일정</dt><dd>{file.items.length}개</dd></div>
-                <div><dt>준비</dt><dd>{file.checklist?.length ?? 0}개</dd></div>
-                <div><dt>후보</dt><dd>{file.candidates?.length ?? 0}개</dd></div>
-              </dl>
+              <div>
+                <h2 className="text-lg font-extrabold">{t.title}</h2>
+                <p>{formatDay(t.start_date)}부터 {formatDay(t.end_date)}까지</p>
+                <p className="text-muted">
+                  일정 {file.items.length}개, 준비할 일 {file.checklist?.length ?? 0}개, 식사 후보 {file.candidates?.length ?? 0}개
+                </p>
+              </div>
               {already && <p className="notice">이미 가져온 일정이에요. 다시 저장하지 않고 기존 일정을 열어요.</p>}
               <button className="stitch" onClick={save} disabled={busy || offline}>
                 <span>{busy ? "저장 중…" : already ? "기존 일정 열기" : "이 일정 저장하기"}</span>

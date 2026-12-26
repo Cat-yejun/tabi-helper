@@ -128,7 +128,7 @@ export default function AssistantPage() {
   }
 
   return (
-    <div className="tool-page flex min-h-[calc(100dvh-var(--nav)-var(--safe)-24px)] flex-col bg-paper">
+    <div className="tool-page h-[calc(100dvh-var(--nav)-var(--safe)-30px)]">
       <Header
         title="여행 비서"
         subtitle={conversations.find((c) => c.id === activeId)?.title}
@@ -140,14 +140,14 @@ export default function AssistantPage() {
         }
       />
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-2 pt-4">
+      <div className="flex-1 space-y-3 overflow-y-auto px-[18px] pb-2 pt-6">
         {messages.length === 0 && (
-          <div className="space-y-2">
-            <p className="border-b border-line pb-4 text-sm text-muted">
+          <div className="stitched">
+            <p className="pb-4 text-sm text-muted">
               {trip ? `${trip.city || trip.title}의 전철 이용법이나 식당에서 쓸 일본어를 물어보세요. 메뉴판 사진도 보낼 수 있어요.` : "여행할 도시와 궁금한 내용을 적어 주세요. 메뉴판 사진도 보낼 수 있어요."}
             </p>
             {suggestions(city, data.people.length).map((s) => (
-              <button key={s} className="suggestion w-full text-left text-sm" onClick={() => send(s)}>
+              <button key={s} className="w-full py-3.5 text-left text-sm font-bold text-transit" onClick={() => send(s)}>
                 {s}
               </button>
             ))}
@@ -157,8 +157,8 @@ export default function AssistantPage() {
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div
-              className={`max-w-full rounded-sm px-3.5 py-2.5 text-sm leading-relaxed ${
-                m.role === "user" ? "whitespace-pre-wrap bg-ink text-white" : "border-b border-line text-ink"
+              className={`text-sm leading-relaxed ${
+                m.role === "user" ? "max-w-[82%] whitespace-pre-wrap rounded-2xl bg-navy px-3.5 py-2.5 text-white" : "w-full py-1 text-ink"
               }`}
             >
               {m.role === "user" && m.image && (
@@ -172,9 +172,7 @@ export default function AssistantPage() {
 
         {loading && (
           <div className="flex justify-start">
-            <div className="rounded-2xl border border-line bg-white px-4 py-3">
-              <span role="status">질문에 답하는 중…</span>
-            </div>
+            <p role="status" className="text-sm text-muted">질문에 답하는 중…</p>
           </div>
         )}
         <div ref={endRef} />

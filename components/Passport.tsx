@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import Link from "next/link";
+import Fold from "@/components/Fold";
 import { useTrip } from "@/components/TripProvider";
 import { formatDay } from "@/lib/date";
 
@@ -41,7 +42,7 @@ export default function Passport({
       >
         <section className="pg pg-top">{top}</section>
         <section className="pg pg-bottom">
-          <div className="fold" aria-hidden="true" />
+          <Fold />
           {lock ? (
             <fieldset disabled={offline} className="min-w-0">{bottom}</fieldset>
           ) : (
@@ -75,11 +76,7 @@ export function DayTabs({ days, current, onPick }: { days: string[]; current: st
     <div className="idx">
       <div className="idx-list">
         {days.map((day) => {
-          const face = (
-            <span className="idx-face">
-              <span>{day === UNDATED ? "?" : Number(day.slice(8))}</span>
-            </span>
-          );
+          const face = <span>{day === UNDATED ? "?" : Number(day.slice(8))}</span>;
           const selected = day === current;
           return onPick ? (
             <button key={day} className="idx-tab" aria-label={dayLabel(day)} aria-current={selected ? "date" : undefined} onClick={() => onPick(day)}>

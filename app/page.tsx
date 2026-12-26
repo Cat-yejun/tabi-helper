@@ -10,14 +10,25 @@ import Passport, { DayTabs } from "@/components/Passport";
 import ShowJapanese from "@/components/ShowJapanese";
 import Stamp from "@/components/Stamp";
 import { useTokyoNow, useTrip } from "@/components/TripProvider";
-import { daysBetween, formatDay } from "@/lib/date";
+import { daysBetween, formatDay, formatMonthDay } from "@/lib/date";
 import { patchFor } from "@/lib/embroidery";
 import { formatTotal } from "@/lib/money";
 import { pickNowNext, type NowNext } from "@/lib/now-next";
 import { readLocal, writeLocal } from "@/lib/storage";
 import { hoursLabel, needsHoursCheck, placeQuery, swapAlternative, transitUrl } from "@/lib/trip-items";
 import { tripDays } from "@/lib/trips";
-import type { ItineraryItem } from "@/lib/types";
+import type { Itinerary, ItineraryItem } from "@/lib/types";
+
+const CITY_CODE: Record<string, string> = { 도쿄: "TOKYO", 삿포로: "SAPPORO", 오사카: "OSAKA", 교토: "KYOTO", 후쿠오카: "FUKUOKA", 오키나와: "OKINAWA" };
+
+// 여권 아래쪽 판독 줄 모양. 항공편 날짜, 공항, 시각만 쓰고 개인 정보는 넣지 않는다
+function mrz(trip: Itinerary): string {
+  const leg = (f?: { date?: string; time?: string; airport?: string }) =>
+    f?.date ? `${f.date.slice(2).replaceAll("-", "")}<${f.airport || ""}${(f.time || "").replace(":", "")}` : "";
+  const line = (s: string) => s.padEnd(44, "<");
+  const legs = [leg(trip.flights?.arrive), leg(trip.flights?.depart)].filter(Boolean).join("<<");
+  return `${line(`P<TABI<<${CITY_CODE[trip.city || ""] || "JAPAN"}<TRIP`)}\n${line(legs || (trip.start_date || "").slice(2).replaceAll("-", ""))}`;
+}
 
 const COVER_KEY = "tabi:cover";
 const FOLD_KEY = "tabi:fold";
@@ -42,6 +53,11 @@ export default function TodayPage() {
   const pick = pickNowNext(data.items, trip.start_date, now, folded);
   const optional = data.items.filter((x) => x.day_date === now.date && x.is_optional && !x.visited_at);
   const untilStart = trip.start_date ? daysBetween(now.date, trip.start_date) : 0;
+  const spentToday = data.spend.filter((e) => e.purchase_date === now.date);
+  const status = inTrip
+    ? `${1 - untilStart}일째, ${spentToday.length ? `오늘 ${formatTotal(spentToday)} 썼어요` : "오늘 지출 없음"}`
+    : untilStart > 0 ? `${formatMonthDay(trip.start_date)}부터 ${daysBetween(trip.start_date!, last!) + 1}일 동안`
+    : `모두 ${formatTotal(data.spend)} 썼어요`;
 
   function fold(on: boolean) {
     setFolded(on);
@@ -59,6 +75,20 @@ export default function TodayPage() {
         tabs={days.length > 0 && <DayTabs days={days} current={now.date} />}
         top={
           <>
+            <div className="flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={patch.src} alt={patch.alt} className="patch w-[32%] max-w-[118px]" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xl font-extrabold leading-snug">{trip.title}</p>
+                {trip.lodging?.name && <p className="mt-1.5 text-sm">{trip.lodging.name}</p>}
+                <p className="mt-0.5 text-sm">{status}</p>
+              </div>
+            </div>
+            <div className="mrz" aria-hidden="true">{mrz(trip)}</div>
+          </>
+        }
+        bottom={
+          <>
             {pick.kind === "before" ? (
               <Before untilStart={untilStart} today={now.date} startDate={trip.start_date!} />
             ) : pick.kind === "after" ? (
@@ -67,7 +97,9 @@ export default function TodayPage() {
                 <Link className="stitch mt-5" href="/stamps"><span>도장 모음 보기</span></Link>
               </>
             ) : (
-              <div className="current-stops">{(pick.kind !== "tomorrow" ? pick.items : [pick.item]).map((item, index) => <Now key={item.id} primary={index === 0} pick={{ ...pick, item }} today={now.date} />)}</div>
+              (pick.kind === "tomorrow" ? [pick.item] : pick.items).map((item, i, all) => (
+                <Now key={item.id} primary={i === 0} last={i === all.length - 1} pick={{ ...pick, item }} today={now.date} />
+              ))
             )}
             {inTrip && optional.length > 0 && (
               <button className="link mt-3" onClick={() => fold(!folded)}>
@@ -75,15 +107,6 @@ export default function TodayPage() {
               </button>
             )}
           </>
-        }
-        bottom={
-          <div className="flex items-start gap-4">
-            <img src={patch.src} alt={patch.alt} className="patch w-[72px] shrink-0" />
-            <div className="min-w-0">
-              <p>{untilStart > 0 ? `출발 ${untilStart}일 전이에요.` : inTrip ? `${1 - untilStart}일째예요.` : "여행이 끝났어요."} 지금까지 {formatTotal(data.spend.filter((entry) => !entry.purchase_date || entry.purchase_date <= now.date))} 썼어요.</p>
-              {trip.lodging?.name && <p className="mt-2">{trip.lodging.name}에서 묵어요.</p>}
-            </div>
-          </div>
         }
       />
     </>
@@ -108,7 +131,8 @@ function Before({ untilStart, today, startDate }: { untilStart: number; today: s
   );
 }
 
-function Now({ pick, today, primary }: { pick: Extract<NowNext, { item: ItineraryItem }>; today: string; primary: boolean }) {
+// 같은 시각에 갈 곳이 여럿이면 primary 만 큰 제목, last 만 다음 일정을 보여준다
+function Now({ pick, today, primary, last }: { pick: Extract<NowNext, { item: ItineraryItem }>; today: string; primary: boolean; last: boolean }) {
   const { offline, updateItem } = useTrip();
   const [showing, setShowing] = useState(false);
   const [stamped, setStamped] = useState<ItineraryItem | null>(null);
@@ -138,8 +162,8 @@ function Now({ pick, today, primary }: { pick: Extract<NowNext, { item: Itinerar
 
   return (
     <section className="current-stop">
-      <Heading className="mb-2 text-[30px] font-extrabold leading-tight">{item.place}</Heading>
-      <p className="mb-3 font-extrabold text-torii">{when}</p>
+      <Heading className="text-[27px] font-extrabold leading-tight">{item.place}</Heading>
+      <p className="mb-2 mt-1 font-extrabold text-torii">{when}</p>
       {query !== item.place && <p lang="ja" className="text-muted">{query}</p>}
       {item.note && <p className="text-muted">{item.note}</p>}
       {(item.price_text || item.people_note) && (
@@ -161,7 +185,7 @@ function Now({ pick, today, primary }: { pick: Extract<NowNext, { item: Itinerar
       </div>
 
       {needsHoursCheck(item, today) && <p className="notice mt-4">{hoursLabel(item)}이에요. 가기 전에 영업시간을 확인해 주세요.</p>}
-      {following && <p className="memo mt-5">다음은 {following.time ? `${following.time} ` : ""}{following.place}</p>}
+      {last && following && <p className="memo mt-5">다음은 {following.time ? `${following.time} ` : ""}{following.place}</p>}
 
       {showing && <ShowJapanese query={query} onClose={() => setShowing(false)} />}
       {stamped && createPortal(

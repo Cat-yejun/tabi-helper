@@ -179,9 +179,9 @@ export default function ShoppingPage() {
 
         {/* 종류 필터 */}
         {items.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-x-3">
             <button
-              className={`chip ${activeCat === null ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}
+              className="filter" aria-pressed={activeCat === null}
               onClick={() => setActiveCat(null)}
             >
               전체
@@ -193,7 +193,7 @@ export default function ShoppingPage() {
               return (
                 <button
                   key={c}
-                  className={`chip ${activeCat === c ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}
+                  className="filter" aria-pressed={activeCat === c}
                   onClick={() => setActiveCat(activeCat === c ? null : c)}
                 >
                   {c} ¥{Math.round(sum).toLocaleString()}
@@ -256,8 +256,8 @@ function Row({
         <button
           onClick={() => onToggle(it)}
           aria-label={`${it.name} ${it.checked ? "구매 취소" : "구매 완료"}`}
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 ${
-            it.checked ? "border-transit bg-transit text-white" : "border-line bg-white"
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 ${
+            it.checked ? "border-transit" : "border-[#B7A67C] bg-white"
           }`}
         >
           {it.checked && <Icon name="done" />}

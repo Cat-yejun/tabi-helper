@@ -251,9 +251,9 @@ function ExpensesInner() {
             </div>
 
             {/* 종류 토글 필터 */}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-x-3">
               <button
-                className={`chip ${activeCat === null ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}
+                className="filter" aria-pressed={activeCat === null}
                 onClick={() => setActiveCat(null)}
               >
                 전체
@@ -264,7 +264,7 @@ function ExpensesInner() {
                 return (
                   <button
                     key={c}
-                    className={`chip ${activeCat === c ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}
+                    className="filter" aria-pressed={activeCat === c}
                     onClick={() => setActiveCat(activeCat === c ? null : c)}
                   >
                     {c} {formatTotal(rows)}

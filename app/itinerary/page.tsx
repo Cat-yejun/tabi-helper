@@ -116,12 +116,12 @@ function ItineraryInner() {
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <h1 className="page-title">{day === UNDATED ? "날짜 미정" : formatDay(day)}</h1>
-              <p className="mb-4 mt-2 text-lg font-bold">{dayTitle(list)}</p>
-              {people && <p>{people}</p>}
-              {dinner && <p className="mt-2">저녁은 {dinner.place}에서 먹어요.</p>}
+              <p className="mb-3 mt-1 text-[17px] font-bold leading-snug text-transit">{dayTitle(list)}</p>
+              {people && <p className="text-sm">{people}</p>}
+              {dinner && <p className="mt-1 text-sm">저녁은 {dinner.place}에서 먹어요.</p>}
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={patch.src} alt={patch.alt} className="patch w-[27%] max-w-[104px]" />
+            <img src={patch.src} alt={patch.alt} className="patch w-[38%] max-w-[142px]" />
           </div>
         }
         bottom={

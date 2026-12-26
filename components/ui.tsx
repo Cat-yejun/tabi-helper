@@ -1,6 +1,8 @@
 "use client";
 
-// 지도와 번역도 여권의 종이 안에 같은 제목 계층을 쓴다.
+import Fold from "@/components/Fold";
+
+// 지도, 번역, 비서처럼 한 면을 넓게 쓰는 종이의 제목
 export function Header({
   title,
   subtitle,
@@ -11,16 +13,17 @@ export function Header({
   right?: React.ReactNode;
 }) {
   return (
-    <header className="page-header px-5 pb-5 pt-6 text-ink">
+    <header className="page-header">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="page-title">
             {title}
           </h1>
-          {subtitle && <p className="mt-2 text-sm text-muted">{subtitle}</p>}
+          {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
         </div>
         {right}
       </div>
+      <Fold />
     </header>
   );
 }

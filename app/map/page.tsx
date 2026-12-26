@@ -204,11 +204,11 @@ function MapInner() {
 
       <div ref={mapRef} className="h-56 w-full bg-line" />
 
-      <div className="min-h-[60dvh] space-y-3 bg-paper p-4">
+      <div className="space-y-3 px-[18px] pb-6 pt-4">
         {!ready && !err && <Spinner label="지도 불러오는 중…" />}
         {err && <p className="rounded-xl bg-torii/10 p-3 text-sm text-torii">{err}</p>}
 
-        <div className="card space-y-2 p-3">
+        <div className="space-y-2">
           <div className="flex items-center gap-2">
             <span className="w-12 shrink-0 text-xs text-muted">출발</span>
             <input className="field" placeholder="출발지 (비우면 현재 지도 중심)" value={origin} onChange={(e) => setOrigin(e.target.value)} />

@@ -92,9 +92,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     <div className="relative flex min-h-dvh flex-col items-center justify-center px-9 py-10">
       <CoverSeam />
       <div className="relative w-full max-w-sm">
-        <div className="mb-6">
+        <div className="mb-6 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={EMBLEM} alt="" className="w-24" />
+          <img src={EMBLEM} alt="" className="mx-auto w-28" />
           <h1 className="cover-title mt-3 text-3xl">여행권</h1>
         </div>
 

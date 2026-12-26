@@ -36,7 +36,7 @@ export default function MorePage() {
           {LINKS.map((l) => (
             <li key={l.href}>
               <Link href={l.href} className="flex min-h-[54px] items-center gap-4 py-2 font-bold">
-                <Icon name={l.icon} size={25} className="text-transit" />
+                <Icon name={l.icon} size={32} />
                 {l.label}
               </Link>
             </li>

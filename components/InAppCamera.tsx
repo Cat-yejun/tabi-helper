@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Icon from "@/components/Icon";
 
 // 네이티브 카메라 앱을 띄우지 않고 브라우저 안에서 바로 촬영 → 셔터음 없음
 // (한국/일본 단말기는 법규상 네이티브 카메라 앱 셔터음을 끌 수 없어, 이 방식으로 우회)
@@ -120,8 +119,8 @@ export default function InAppCamera({
           onClick={shoot}
           aria-label="찍기"
           disabled={!ready}
-          className="flex min-h-[64px] items-center gap-3 px-6 text-white disabled:opacity-30"
-        ><Icon name="camera" size={40} />촬영</button>
+          className="h-16 w-16 rounded-full border-4 border-white bg-white/20 disabled:opacity-30"
+        />
       </div>
     </div>
   );

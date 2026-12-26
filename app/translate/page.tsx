@@ -104,7 +104,7 @@ export default function TranslatePage() {
     <div className="tool-page">
       <Header title="일본어 번역" />
 
-      <fieldset disabled={offline} className="min-h-[80dvh] min-w-0 bg-paper p-4">
+      <fieldset disabled={offline} className="min-w-0 px-[18px] pb-6 pt-7">
         {offline && <p className="notice mb-4">번역은 인터넷에 연결되어야 쓸 수 있어요.</p>}
         <div className="mb-4 flex gap-2">
           {([
