@@ -102,13 +102,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <div className="mb-4 flex gap-2">
             <button
               onClick={() => { setMode("login"); setErr(""); }}
-              className={`chip flex-1 justify-center py-2 ${mode === "login" ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+              className="choice flex-1" aria-pressed={mode === "login"}
             >
               로그인
             </button>
             <button
               onClick={() => { setMode("signup"); setErr(""); }}
-              className={`chip flex-1 justify-center py-2 ${mode === "signup" ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+              className="choice flex-1" aria-pressed={mode === "signup"}
             >
               회원가입
             </button>

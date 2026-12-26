@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { type ShoppingItem, SHOPPING_CATEGORIES } from "@/lib/types";
 import { Spinner } from "@/components/ui";
-import Icon from "@/components/Icon";
 import NoTrip from "@/components/NoTrip";
 import Passport, { PageTitle } from "@/components/Passport";
 import { useTrip } from "@/components/TripProvider";
@@ -168,7 +167,7 @@ export default function ShoppingPage() {
             {SHOPPING_CATEGORIES.map((c) => (
               <button
                 key={c}
-                className={`chip ${cat === c ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+                className="choice" aria-pressed={cat === c}
                 onClick={() => setCat(c)}
               >
                 {c}
@@ -256,11 +255,10 @@ function Row({
         <button
           onClick={() => onToggle(it)}
           aria-label={`${it.name} ${it.checked ? "구매 취소" : "구매 완료"}`}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 ${
-            it.checked ? "border-transit" : "border-[#B7A67C] bg-white"
-          }`}
+          aria-pressed={it.checked}
+          className="flex h-11 w-11 shrink-0 items-center justify-center"
         >
-          {it.checked && <Icon name="done" />}
+          <span className={`box ${it.checked ? "box-on" : ""}`} />
         </button>
         <button className="min-w-0 flex-1 text-left" onClick={onEdit}>
           <span className={`text-sm ${it.checked ? "text-muted line-through" : "text-ink"}`}>{it.name}</span>
@@ -322,7 +320,7 @@ function EditSheet({
             {SHOPPING_CATEGORIES.map((c) => (
               <button
                 key={c}
-                className={`chip ${category === c ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+                className="choice" aria-pressed={category === c}
                 onClick={() => setCategory(c)}
               >
                 {c}

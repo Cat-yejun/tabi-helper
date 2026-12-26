@@ -11,7 +11,7 @@ export default function Checklist({ items, today }: { items: ChecklistItem[]; to
         <li key={c.id} className="flex items-center gap-3 py-2">
           <label className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3">
             <input
-              type="checkbox" className="h-6 w-6 shrink-0 accent-transit"
+              type="checkbox" className="box"
               checked={c.done} disabled={offline} onChange={() => toggleCheck(c)}
             />
             <span className="min-w-0">

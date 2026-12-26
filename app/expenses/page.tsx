@@ -244,7 +244,7 @@ function ExpensesInner() {
                 {EXPENSE_SORTS.map((s) => (<option key={s.key} value={s.key}>{s.label}</option>))}
               </select>
               <button
-                className={`chip shrink-0 py-2 ${groupByDay ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+                className="choice shrink-0" aria-pressed={groupByDay}
                 onClick={() => setGroupByDay((g) => !g)}
               >
                 날짜별

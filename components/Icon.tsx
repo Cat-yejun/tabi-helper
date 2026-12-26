@@ -1,6 +1,6 @@
 "use client";
 
-export type IconName = "today" | "plan" | "receipt" | "translate" | "more" | "stamp" | "check" | "bag" | "journal" | "map" | "chat" | "people" | "import" | "user" | "camera" | "photo" | "video" | "mic" | "pin" | "pencil" | "train" | "walk" | "close" | "done";
+export type IconName = "today" | "plan" | "receipt" | "translate" | "more" | "stamp" | "check" | "bag" | "journal" | "map" | "chat" | "people" | "import" | "user" | "camera" | "photo" | "video" | "mic" | "pin" | "pencil" | "train" | "walk" | "close" | "done" | "plane";
 
 export default function Icon({ name, size = 24, className = "" }: { name: IconName; size?: number; className?: string }) {
   // These objects are embroidered artwork, never font glyphs.

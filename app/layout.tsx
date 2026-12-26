@@ -1,11 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_KR } from "next/font/google";
 import "./globals.css";
 import AuthGate from "@/components/AuthGate";
 import ServiceWorker from "@/components/ServiceWorker";
 import { InkFilter } from "@/components/Stamp";
-
-const noto = Noto_Sans_KR({ variable: "--font-noto", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: "Tabi 여행권",
@@ -23,7 +20,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko" className={`${noto.variable} font-sans`}>
+    <html lang="ko" className="font-sans">
       <body>
         <InkFilter />
         <ServiceWorker />

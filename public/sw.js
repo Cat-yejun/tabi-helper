@@ -6,11 +6,12 @@ const PAGES = [
   "/shopping", "/journal", "/map", "/assistant", "/family", "/import", "/account",
 ];
 const ART = [
-  "linen-navy.webp", "btn-red.webp", "btn-navy.webp",
+  "linen-navy.webp", "btn-red.webp", "btn-navy.webp", "btn-cream.webp", "btn-teal.webp",
+  "stamp-ring.webp", "pill-cream.webp", "pill-navy.webp", "box-empty.webp", "box-done.webp",
   "patch-record.webp", "patch-tower.webp", "patch-coffee.webp", "patch-station.webp", "cover-emblem.webp",
   "tab-red.webp", "tab-gold.webp", "tab-teal.webp", "tab-navy.webp",
   "paper-waves.svg", "paper-rosette.svg",
-  ..."today plan receipt translate more stamp check bag journal map chat people import user camera photo video mic pin pencil train walk close done".split(" ").map((name) => `icon-${name}.webp`),
+  ..."today plan receipt translate more stamp check bag journal map chat people import user camera photo video mic pin pencil train walk close done plane".split(" ").map((name) => `icon-${name}.webp`),
   "item-suitcase.webp", "item-receipt.webp", "item-shopping.webp",
 ].map((f) => "/embroidery/" + f);
 const LARGE = ["/embroidery/dahaengche.woff2", "/icons/app-192.png", "/icons/app-180.png", "/icons/app-512.png", "/manifest.webmanifest"];

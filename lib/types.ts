@@ -57,11 +57,13 @@ export type Itinerary = {
   city?: string | null;
   lodging?: { name?: string; map_query?: string } | null;
   flights?: { arrive?: Flight; depart?: Flight } | null;
+  day_themes?: Record<string, DayTheme> | null; // 날짜(YYYY-MM-DD)별 주제
   jpy_krw_rate?: number | null;
   import_key?: string | null;
 };
 
 type Flight = { date?: string; time?: string; airport?: string };
+type DayTheme = { title: string; subtitle?: string; route?: string };
 
 export type BookingStatus = "none" | "needed" | "booked" | "walk_in";
 export type Link = { label: string; url: string };
@@ -105,7 +107,6 @@ export type ItineraryItem = {
   sort_order: number;
   photo_url?: string | null;
   memo?: string | null;
-  transit_cache?: { duration?: string; distance?: string } | null;
   end_time: string | null;
   map_query: string | null;
   booking_status: BookingStatus;

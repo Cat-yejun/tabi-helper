@@ -575,3 +575,6 @@ revoke all on function public.import_trip(jsonb) from public;
 grant execute on function public.import_trip(jsonb) to authenticated;
 
 commit;
+
+-- 마이그레이션 12: 날짜별 주제 {"2026-01-01": {"title", "subtitle", "route"}} (재실행 가능)
+alter table itineraries add column if not exists day_themes jsonb;

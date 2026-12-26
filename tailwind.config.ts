@@ -21,8 +21,10 @@ const config: Config = {
         sm: ["15px", "1.5"],
       },
       fontFamily: {
-        sans: ["var(--font-noto)", '"Noto Sans KR"', "system-ui", "sans-serif"],
+        sans: ["-apple-system", "system-ui", '"Apple SD Gothic Neo"', '"Noto Sans KR"', "Arial", "sans-serif"],
       },
+      // 기기 기본 글꼴은 획이 또렷해서 한 단계씩 가볍게 쓴다
+      fontWeight: { bold: "600", extrabold: "700" },
       boxShadow: {
         soft: "0 2px 12px rgba(20,35,59,0.06)",
         lift: "0 6px 24px rgba(20,35,59,0.10)",

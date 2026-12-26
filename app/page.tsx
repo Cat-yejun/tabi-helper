@@ -5,12 +5,13 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import Checklist from "@/components/Checklist";
 import Cover from "@/components/Cover";
-import Icon from "@/components/Icon";
+import FlightCard from "@/components/FlightCard";
 import NoTrip from "@/components/NoTrip";
 import Passport, { DayTabs } from "@/components/Passport";
 import PlacePhoto from "@/components/PlacePhoto";
 import ShowJapanese from "@/components/ShowJapanese";
 import Stamp from "@/components/Stamp";
+import StampSpot from "@/components/StampSpot";
 import { useTokyoNow, useTrip } from "@/components/TripProvider";
 import { daysBetween, formatDay, formatMonthDay } from "@/lib/date";
 import { patchFor } from "@/lib/embroidery";
@@ -19,7 +20,7 @@ import { pickNowNext, type NowNext } from "@/lib/now-next";
 import { readLocal, writeLocal } from "@/lib/storage";
 import { hoursLabel, needsHoursCheck, placeQuery, swapAlternative, transitUrl } from "@/lib/trip-items";
 import { tripDays } from "@/lib/trips";
-import type { ItineraryItem } from "@/lib/types";
+import type { Itinerary, ItineraryItem } from "@/lib/types";
 
 const COVER_KEY = "tabi:cover";
 const FOLD_KEY = "tabi:fold";
@@ -78,7 +79,7 @@ export default function TodayPage() {
         bottom={
           <>
             {pick.kind === "before" ? (
-              <Before untilStart={untilStart} today={now.date} startDate={trip.start_date!} />
+              <Before untilStart={untilStart} today={now.date} trip={trip} />
             ) : pick.kind === "after" ? (
               <>
                 <h1 className="page-title">남은 일정이 없어요</h1>
@@ -95,6 +96,7 @@ export default function TodayPage() {
             {inTrip && !folded && (pick.kind === "now" || pick.kind === "next") && (pick.items.every((x) => x.is_optional) || pick.following?.is_optional) && (
               <button className="link mt-3" onClick={() => fold(true)}>오늘 남은 선택 일정 건너뛰기</button>
             )}
+            {pick.kind !== "before" && <div className="mt-auto pt-8"><FlightCard trip={trip} /></div>}
           </>
         }
       />
@@ -102,13 +104,14 @@ export default function TodayPage() {
   );
 }
 
-function Before({ untilStart, today, startDate }: { untilStart: number; today: string; startDate: string }) {
+function Before({ untilStart, today, trip }: { untilStart: number; today: string; trip: Itinerary }) {
   const { data } = useTrip();
   const left = data.checklist.filter((c) => !c.done);
   return (
     <>
       <h1 className="page-title">{untilStart === 1 ? "내일 떠나요" : `출발까지 ${untilStart}일 남았어요`}</h1>
-      <p className="text-muted">{formatDay(startDate)}</p>
+      <p className="mb-4 text-muted">{formatDay(trip.start_date!)}</p>
+      <FlightCard trip={trip} />
       <Link className="stitch mt-4" href="/itinerary"><span>일정 펼쳐 보기</span></Link>
       {data.checklist.length > 0 && (
         <>
@@ -146,7 +149,7 @@ function Now({ pick, today, primary, last }: { pick: Extract<NowNext, { item: It
     : pick.kind === "next" ? (item.time ? (item.category === "이동" ? `${item.time}에 출발` : `${item.time}까지 도착`) : "시간 나는 대로")
     : `${daysBetween(today, item.day_date!) === 1 ? "내일" : formatDay(item.day_date!)} ${time}`;
 
-  function stamp() {
+  function finish() {
     const visited_at = new Date().toISOString();
     if (!move) setStamped({ ...item, visited_at });
     updateItem(item.id, { visited_at });
@@ -156,7 +159,7 @@ function Now({ pick, today, primary, last }: { pick: Extract<NowNext, { item: It
     <section className="current-stop">
       <div className="mb-3 flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <Heading className="text-[27px] font-extrabold leading-tight">{item.place}</Heading>
+          <Heading className="text-[25px] font-extrabold leading-tight">{item.place}</Heading>
           <p className="mt-1 font-extrabold text-torii">{when}</p>
         </div>
         {item.photo_url && <PlacePhoto src={item.photo_url} className="h-[84px] w-[106px]" />}
@@ -176,11 +179,10 @@ function Now({ pick, today, primary, last }: { pick: Extract<NowNext, { item: It
       )}
 
       <a className="stitch mt-4" href={route?.url || transitUrl(query)} target="_blank" rel="noopener noreferrer"><span>{route ? "이동 경로 열기" : "전철 길찾기"}</span></a>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {pick.kind !== "tomorrow" && (
-          <button className="btn-primary !min-h-[54px] flex-1 basis-32 px-2" onClick={stamp} disabled={offline}>
-            <Icon name={move ? "done" : "stamp"} size={28} />{move ? "이동 완료" : "도장 찍기"}
-          </button>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        {pick.kind !== "tomorrow" && (move
+          ? <button className="btn-done flex-1 basis-32 px-2" onClick={finish} disabled={offline}>이동 완료</button>
+          : <StampSpot item={item} size={76} disabled={offline} onToggle={finish} />
         )}
         <button className="btn-ghost flex-1 basis-32 px-2" onClick={() => setShowing(true)}>일본어로 보여주기</button>
         {!item.visited_at && item.alternatives.map((a, i) => (

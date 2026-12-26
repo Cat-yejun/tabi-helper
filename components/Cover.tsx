@@ -7,7 +7,7 @@ import type { Itinerary } from "@/lib/types";
 export function CoverSeam() {
   return (
     <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-      <g fill="none" strokeLinecap="round" strokeDasharray="13 9">
+      <g fill="none">
         {([[19, "#0D1829", 0.55, 6], [17, "#E3AE48", 1, 5], [15.6, "#FBE3A0", 0.8, 1.3]] as const).map(([y, color, opacity, width]) => (
           <rect
             key={y} x="17" y={y} rx="20" stroke={color} strokeOpacity={opacity} strokeWidth={width}

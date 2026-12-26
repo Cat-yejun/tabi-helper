@@ -96,13 +96,13 @@ export default function AISheet({ onClose, onDone }: { onClose: () => void; onDo
         <div className="my-3 flex gap-2">
           <button
             onClick={() => setTab("text")}
-            className={`chip flex-1 justify-center py-2 ${tab === "text" ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+            className="choice flex-1" aria-pressed={tab === "text"}
           >
             텍스트로 설명
           </button>
           <button
             onClick={() => setTab("pdf")}
-            className={`chip flex-1 justify-center py-2 ${tab === "pdf" ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+            className="choice flex-1" aria-pressed={tab === "pdf"}
           >
             PDF 업로드
           </button>

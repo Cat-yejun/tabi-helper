@@ -228,9 +228,7 @@ function MapInner() {
                 setMode(m);
                 if (destination.trim()) runRoute(origin, destination, m);
               }}
-              className={`chip flex-1 justify-center py-2 ${
-                mode === m ? "bg-transit text-white" : "bg-white text-muted border border-line"
-              }`}
+              className="choice flex-1" aria-pressed={mode === m}
             >
               {modeLabel[m]}
             </button>
@@ -295,7 +293,7 @@ function MapInner() {
             {s.transit ? (
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="chip bg-transit/10 text-transit">
+                  <span className="text-sm font-bold text-transit">
                     {vehicleKo[s.transit.vehicle || ""] || "대중교통"}
                   </span>
                   <span className="font-medium text-ink">{s.transit.line}</span>

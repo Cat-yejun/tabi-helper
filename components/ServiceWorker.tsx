@@ -9,11 +9,7 @@ export default function ServiceWorker() {
     navigator.serviceWorker
       .register(`/sw.js?v=${process.env.NEXT_PUBLIC_BUILD_ID}`)
       .then(() => navigator.serviceWorker.ready)
-      .then((reg) => {
-        // 이번에 쓴 글꼴 조각은 서비스 워커가 켜지기 전에 받아 저장되지 않았으므로 함께 알려준다
-        const fonts = performance.getEntriesByType("resource").map((r) => r.name).filter((u) => u.includes("/_next/static/media/"));
-        reg.active?.postMessage(fonts);
-      })
+      .then((reg) => reg.active?.postMessage([])) // 손글씨 글꼴처럼 큰 파일은 화면이 뜬 뒤에 저장한다
       .catch((e) => console.warn("오프라인 준비 실패", e));
   }, []);
   return null;

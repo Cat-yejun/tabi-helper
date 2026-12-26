@@ -115,7 +115,7 @@ export default function TranslatePage() {
             <button
               key={m}
               onClick={() => setMode(m)}
-              className={`chip flex-1 justify-center py-2 ${mode === m ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
+              className="choice flex-1 !px-2" aria-pressed={mode === m}
             >
               <Icon name={icon} className="mr-1" />{label}
             </button>
@@ -521,8 +521,8 @@ function LiveCameraMode({ onSaved }: { onSaved: () => void }) {
   return (
     <div>
       <div className="mb-3 flex gap-2">
-        <button onClick={() => setSub("tap")} className={`chip flex-1 justify-center py-2 ${sub === "tap" ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}>탭하면 번역</button>
-        <button onClick={() => setSub("auto")} className={`chip flex-1 justify-center py-2 ${sub === "auto" ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}>자동 번역</button>
+        <button onClick={() => setSub("tap")} className="choice flex-1" aria-pressed={sub === "tap"}>탭하면 번역</button>
+        <button onClick={() => setSub("auto")} className="choice flex-1" aria-pressed={sub === "auto"}>자동 번역</button>
       </div>
 
       <div className="relative rounded-2xl bg-black shadow-soft">

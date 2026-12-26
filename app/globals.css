@@ -49,23 +49,93 @@ button {
   .btn {
     @apply inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-[11px] px-4 py-2 text-center font-bold transition active:scale-[0.98] disabled:opacity-40;
   }
+  /* 바탕은 모두 자수 그림이다. 글자 자리를 빼앗지 않게 뒤쪽 ::before 에 늘려 그린다 */
+  .btn,
+  .choice {
+    position: relative;
+    isolation: isolate;
+  }
+  .btn-primary::before,
+  .btn-accent::before,
+  .btn-ghost::before,
+  .btn-done::before,
+  .choice::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: solid transparent;
+    border-width: 14px 20px;
+  }
   .btn-primary {
-    @apply btn bg-navy text-white;
-    outline: 1.5px dashed #ffffff99;
-    outline-offset: -6px;
+    @apply btn text-white;
+  }
+  .btn-primary::before {
+    border-image: url(/embroidery/btn-navy.webp) 72 100 fill stretch;
   }
   .btn-accent {
-    @apply btn bg-torii text-white;
-    outline: 1.5px dashed #ffffff99;
-    outline-offset: -6px;
+    @apply btn text-white;
+  }
+  .btn-accent::before {
+    border-image: url(/embroidery/btn-red.webp) 72 100 fill stretch;
   }
   .btn-ghost {
-    @apply btn border-2 border-dashed border-[#A08E62] bg-card text-ink;
+    @apply btn text-ink;
   }
-  .btn-primary:focus-visible,
-  .btn-accent:focus-visible {
-    outline: 3px solid #e3ae48;
-    outline-offset: 2px;
+  .btn-ghost::before {
+    border-image: url(/embroidery/btn-cream.webp) 72 100 fill stretch;
+  }
+  .btn-done {
+    @apply btn min-h-[54px] text-white;
+  }
+  .btn-done::before {
+    border-image: url(/embroidery/btn-teal.webp) 72 100 fill stretch;
+  }
+  /* 일정 옆에 붙는 작은 버튼. 보이는 크기보다 넓게 눌린다 */
+  .mini {
+    @apply relative isolate inline-flex min-h-[36px] items-center justify-center gap-1 px-3 text-[13px] font-medium text-ink disabled:opacity-40;
+  }
+  .mini::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: solid transparent;
+    border-width: 6px 9px;
+    border-image: url(/embroidery/btn-cream.webp) 72 100 fill stretch;
+  }
+  .mini::after {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
+  }
+  .mini-done {
+    @apply text-white;
+  }
+  .mini-done::before {
+    border-image-source: url(/embroidery/btn-teal.webp);
+  }
+  /* 여럿 중 하나를 고르는 버튼 */
+  .choice {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-1 px-4 text-sm font-bold text-ink;
+  }
+  .choice::before {
+    border-width: 22px;
+    border-image: url(/embroidery/pill-cream.webp) 89 fill stretch;
+  }
+  .choice[aria-pressed="true"] {
+    @apply text-white;
+  }
+  .choice[aria-pressed="true"]::before {
+    border-image-source: url(/embroidery/pill-navy.webp);
+  }
+  .box {
+    @apply inline-block h-7 w-7 shrink-0 appearance-none rounded-md disabled:opacity-50;
+    background: url(/embroidery/box-empty.webp) center / contain no-repeat;
+  }
+  .box:checked,
+  .box-on {
+    background-image: url(/embroidery/box-done.webp);
   }
   .link {
     @apply inline-flex min-h-[44px] items-center gap-1 font-bold text-transit disabled:opacity-40;
@@ -76,18 +146,12 @@ button {
   .field {
     @apply w-full min-w-0 rounded-xl border border-[#B7A67C] bg-white px-3 py-2.5 text-base text-ink outline-none focus:border-transit disabled:opacity-50;
   }
-  .chip {
-    @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium;
-  }
-  button.chip {
-    @apply min-h-[44px] px-3.5;
-  }
-  /* 금액이 붙는 필터: 숫자 뒤에는 바탕을 두지 않고 고른 것만 박음질 밑줄 */
+  /* 금액이 붙는 필터: 숫자 뒤에는 바탕을 두지 않고 고른 것만 밑줄 */
   .filter {
     @apply px-1.5 text-sm text-muted;
   }
   .filter[aria-pressed="true"] {
-    @apply font-extrabold text-ink underline decoration-torii decoration-dashed decoration-2 underline-offset-[7px];
+    @apply font-extrabold text-ink underline decoration-torii decoration-2 underline-offset-[7px];
   }
 }
 
@@ -102,8 +166,8 @@ button {
   border-width: 18px 25px;
   border-image: url(/embroidery/btn-red.webp) 72 100 fill stretch;
   color: #fff;
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 17px;
+  font-weight: 600;
   line-height: 1.25;
   text-align: center;
 }
@@ -211,6 +275,8 @@ button {
 }
 .pg-bottom {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   border-radius: 0 0 14px 14px;
   padding-top: 28px;
   padding-bottom: 38px;
@@ -234,21 +300,21 @@ button {
   color: #7a6b4b;
 }
 .page-title {
-  font-size: 23px;
-  font-weight: 800;
+  font-size: 22px;
+  font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.3;
 }
 .current-stop + .current-stop {
   margin-top: 26px;
   padding-top: 22px;
-  border-top: 2px dashed #dccfb3;
+  border-top: 1px solid #dccfb3;
 }
 .patch {
   filter: drop-shadow(0 2px 2px #0003);
 }
 .memo {
-  font-family: Dahaeng, var(--font-noto), sans-serif;
+  font-family: Dahaeng, sans-serif;
   font-size: 23px;
   line-height: 1.25;
   color: #2b4c8c;
@@ -262,17 +328,17 @@ button {
   line-height: 1.5;
 }
 
-/* 종이 안에는 카드를 또 넣지 않는다. 박음질 점선으로만 나눈다 */
+/* 종이 안에는 카드를 또 넣지 않는다. 가는 실선으로만 나눈다 */
 .pg .card {
   border: 0;
-  border-bottom: 2px dashed #dccfb3;
+  border-bottom: 1px solid #dccfb3;
   border-radius: 0;
   background: none;
   padding-left: 0;
   padding-right: 0;
 }
 .stitched > * + * {
-  border-top: 2px dashed #dccfb3;
+  border-top: 1px solid #dccfb3;
 }
 
 /* ---------- 날짜 책갈피 ---------- */
@@ -317,7 +383,7 @@ button {
   clip-path: inset(0 0 0 17px); /* 종이 뒤로 들어간 부분 */
   color: #fff;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.04em;
   text-shadow: 0 1px 1px #0005;
@@ -329,6 +395,9 @@ button {
   z-index: -1;
   border: 13px solid transparent;
   border-image: url(/embroidery/tab-red.webp) 44 fill stretch;
+}
+.idx-face > span {
+  white-space: nowrap;
 }
 .idx-face small {
   margin-left: 1px;
@@ -371,14 +440,11 @@ button {
 .stamp-blank {
   display: grid;
   place-items: center;
-  min-width: 62px;
-  min-height: 62px;
-  border: 2px dashed #b7a67c;
   border-radius: 50%;
-  background: #fffdf7aa;
-  color: #6b6044;
-  font-size: 13px;
-  font-weight: 700;
+  background: url(/embroidery/stamp-ring.webp) center / contain no-repeat;
+  color: #5c4a24;
+  font-size: 12px;
+  font-weight: 600;
 }
 .stamp-blank:disabled {
   opacity: 0.5;
@@ -400,7 +466,7 @@ button {
   background: #22395c url(/embroidery/linen-navy.webp) 0 0 / 300px;
   color: #dce4f0;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .nav a {
   display: flex;
@@ -412,8 +478,6 @@ button {
 }
 .nav [aria-current] {
   color: #f9cf6b;
-  text-decoration: underline dashed 2px;
-  text-underline-offset: 5px;
 }
 .banner {
   padding: 8px 14px;

@@ -20,6 +20,9 @@ export const placeQuery = (x: Pick<ItineraryItem, "map_query" | "place">): strin
 export const transitUrl = (destination: string): string =>
   `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=transit`;
 
+export const mapUrl = (place: string): string =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+
 // 영업시간을 확인해야 하는 식당·카페인지 (호텔 조식 제외)
 export function needsHoursCheck(x: ItineraryItem, today: string): boolean {
   if (x.hours_checked || x.visited_at || !x.day_date || x.day_date < today) return false;
@@ -54,7 +57,6 @@ export function swapAlternative(x: ItineraryItem, index: number): Partial<Itiner
     photo_url: alt.photo_url ?? null,
     alternatives: x.alternatives.map((a, i) => (i === index ? original : a)),
     hours_checked: false,
-    transit_cache: null,
   };
 }
 

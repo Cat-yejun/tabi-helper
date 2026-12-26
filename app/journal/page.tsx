@@ -195,7 +195,7 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
                   </button>
                 ) : (
                   <button
-                    className="flex h-24 w-full items-center justify-center rounded-lg border-2 border-dashed border-line text-sm text-muted"
+                    className="flex h-24 w-full items-center justify-center rounded-lg border border-line text-sm text-muted"
                     onClick={() => fileRefs.current[e.id]?.click()}
                     disabled={busyId === e.id}
                   >
