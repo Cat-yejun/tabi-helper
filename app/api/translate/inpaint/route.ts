@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { anthropic, MODEL, parseDataUrl, extractJson, joinText } from "@/lib/anthropic";
+import { withAuth } from "@/lib/server-auth";
+import { anthropic, MODEL, extractJson, joinText } from "@/lib/anthropic";
+import { loadImage } from "@/lib/server-image";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -7,23 +9,12 @@ export const maxDuration = 60;
 // 사진 속 일본어 텍스트 블록의 위치(비율 좌표)와 번역을 함께 반환
 // → 클라이언트에서 캔버스로 원문을 가리고 번역문을 그 자리에 그려 "파파고 스타일"로 표시
 // 주의: 모델의 좌표 추정은 OCR 전용 모델보다 정확도가 낮을 수 있어 참고용입니다.
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest) => {
   try {
     const { image } = await req.json();
     if (!image) return NextResponse.json({ error: "image 가 필요합니다" }, { status: 400 });
 
-    // data URL 이면 그대로, http(s) URL 이면 서버에서 받아 base64 로 변환
-    let mediaType: string;
-    let data: string;
-    if (image.startsWith("data:")) {
-      ({ mediaType, data } = parseDataUrl(image));
-    } else {
-      const r = await fetch(image);
-      if (!r.ok) throw new Error("이미지를 불러오지 못했습니다");
-      mediaType = r.headers.get("content-type") || "image/jpeg";
-      const buf = Buffer.from(await r.arrayBuffer());
-      data = buf.toString("base64");
-    }
+    const { mediaType, data } = await loadImage(image);
 
     const res = await anthropic.messages.create({
       model: MODEL,
@@ -55,4 +46,4 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "분석 실패" }, { status: 500 });
   }
-}
+});

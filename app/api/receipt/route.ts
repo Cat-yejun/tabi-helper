@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withAuth } from "@/lib/server-auth";
 import { anthropic, MODEL, parseDataUrl, extractJson, joinText } from "@/lib/anthropic";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // 영수증 사진(base64 data URL)을 받아 가계부 항목으로 구조화
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest) => {
   try {
     const { image } = await req.json();
     if (!image) return NextResponse.json({ error: "image 가 필요합니다" }, { status: 400 });
@@ -44,4 +45,4 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "분석 실패" }, { status: 500 });
   }
-}
+});

@@ -1,24 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { anthropic, MODEL, joinText, parseDataUrl } from "@/lib/anthropic";
+import { withAuth } from "@/lib/server-auth";
+import { anthropic, MODEL, joinText } from "@/lib/anthropic";
+import { loadImage } from "@/lib/server-image";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // 장소 사진(+장소명)을 받아 "거기서 한 일"을 한두 문장으로 요약
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest) => {
   try {
     const { image, place, note } = await req.json();
     if (!image) return NextResponse.json({ error: "image 가 필요합니다" }, { status: 400 });
 
-    // data URL 또는 http URL 모두 허용
-    let mediaType: string, data: string;
-    if (image.startsWith("data:")) {
-      ({ mediaType, data } = parseDataUrl(image));
-    } else {
-      const r = await fetch(image);
-      mediaType = r.headers.get("content-type") || "image/jpeg";
-      data = Buffer.from(await r.arrayBuffer()).toString("base64");
-    }
+    const { mediaType, data } = await loadImage(image);
 
     const res = await anthropic.messages.create({
       model: MODEL,
@@ -43,4 +37,4 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "요약 실패" }, { status: 500 });
   }
-}
+});

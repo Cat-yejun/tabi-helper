@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withAuth } from "@/lib/server-auth";
 import { anthropic, MODEL, joinText } from "@/lib/anthropic";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // 짧은 오디오 청크(일본어)를 받아 Google Speech-to-Text 로 받아쓰고, Claude 로 한국어 번역
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest) => {
   try {
     const { audio } = await req.json(); // data URL (audio/webm;codecs=opus)
     if (!audio) return NextResponse.json({ error: "audio 가 필요합니다" }, { status: 400 });
@@ -61,4 +62,4 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "처리 실패" }, { status: 500 });
   }
-}
+});

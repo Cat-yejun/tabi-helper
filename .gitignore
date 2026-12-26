@@ -5,3 +5,5 @@ node_modules
 .DS_Store
 *.log
 PRIVATE_SETUP.md
+*.private.json
+*.tsbuildinfo

@@ -358,3 +358,220 @@ drop policy if exists "member_all" on journal_entries;
 create policy "member_all" on journal_entries for all
   using (itinerary_id is not null and public.is_trip_member(itinerary_id))
   with check (itinerary_id is null or public.is_trip_member(itinerary_id) or auth.uid() = user_id);
+
+-- ============================================================
+-- 마이그레이션 10: 팀 권한 재귀 오류와 공유 일정 노출 수정 (재실행 가능)
+begin;
+
+create or replace function public.is_trip_owner(tid uuid)
+returns boolean language sql security definer stable set search_path = '' as $$
+  select exists (
+    select 1 from public.itineraries i
+    where i.id = tid and i.user_id = auth.uid()
+  );
+$$;
+
+create or replace function public.is_trip_member(tid uuid)
+returns boolean language sql security definer stable set search_path = '' as $$
+  select exists (
+    select 1 from public.trip_members m
+    where m.itinerary_id = tid and m.user_id = auth.uid()
+  );
+$$;
+
+drop policy if exists "members read" on trip_members;
+drop policy if exists "members manage by owner" on trip_members;
+drop policy if exists "members insert by owner" on trip_members;
+drop policy if exists "members delete by owner" on trip_members;
+create policy "members read" on trip_members for select to authenticated
+  using (public.is_trip_member(itinerary_id) or public.is_trip_owner(itinerary_id));
+create policy "members insert by owner" on trip_members for insert to authenticated
+  with check (public.is_trip_owner(itinerary_id));
+create policy "members delete by owner" on trip_members for delete to authenticated
+  using (public.is_trip_owner(itinerary_id) and user_id <> auth.uid());
+
+-- 앱에서 누락됐던 소유자 행 채우기
+insert into trip_members (itinerary_id, user_id, role)
+select id, user_id, 'owner' from itineraries
+on conflict (itinerary_id, user_id) do nothing;
+
+-- 새 여행을 만들면 소유자를 자동 등록
+create or replace function public.add_trip_owner()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.trip_members (itinerary_id, user_id, role)
+  values (new.id, new.user_id, 'owner')
+  on conflict (itinerary_id, user_id) do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists on_itinerary_created on itineraries;
+create trigger on_itinerary_created after insert on itineraries
+  for each row execute function public.add_trip_owner();
+
+-- 멤버가 여행의 소유자를 바꾸지 못하게 고정
+create or replace function public.keep_trip_owner()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.user_id is distinct from old.user_id then
+    raise exception 'trip owner cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists on_itinerary_owner_change on itineraries;
+create trigger on_itinerary_owner_change before update on itineraries
+  for each row execute function public.keep_trip_owner();
+
+-- 코드 없이도 공유 일정 전체가 조회되던 정책 제거
+drop policy if exists "shared_select" on itineraries;
+drop policy if exists "shared_items_select" on itinerary_items;
+
+-- 공유 페이지는 정확한 코드를 넘긴 경우에만 이 함수로 읽는다
+create or replace function public.get_shared_trip(p_code text)
+returns jsonb language sql security definer stable set search_path = '' as $$
+  select jsonb_build_object(
+    'trip', jsonb_build_object('title', i.title, 'start_date', i.start_date, 'end_date', i.end_date),
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', t.id, 'day_date', t.day_date, 'time', t.time, 'place', t.place,
+        'address', t.address, 'category', t.category, 'note', t.note, 'sort_order', t.sort_order
+      ) order by t.day_date, t.time nulls last, t.sort_order)
+      from public.itinerary_items t where t.itinerary_id = i.id
+    ), '[]'::jsonb)
+  )
+  from public.itineraries i
+  where p_code is not null and length(p_code) >= 8 and i.share_code = p_code;
+$$;
+revoke all on function public.get_shared_trip(text) from public;
+grant execute on function public.get_shared_trip(text) to anon, authenticated;
+
+-- 아이디 검색은 로그인한 사용자만
+drop policy if exists "profiles read" on profiles;
+create policy "profiles read" on profiles for select to authenticated using (true);
+
+commit;
+
+-- ============================================================
+-- 마이그레이션 11: 도쿄 여행 확장 (재실행 가능, 기존 데이터는 바꾸지 않음)
+begin;
+
+alter table itinerary_items
+  add column if not exists end_time text,
+  add column if not exists map_query text,
+  add column if not exists booking_status text not null default 'none',
+  add column if not exists hours_checked boolean not null default false,
+  add column if not exists price_text text,
+  add column if not exists is_optional boolean not null default false,
+  add column if not exists people_note text,
+  add column if not exists links jsonb not null default '[]'::jsonb,
+  add column if not exists alternatives jsonb not null default '[]'::jsonb,
+  add column if not exists visited_at timestamptz;
+alter table itinerary_items drop constraint if exists itinerary_items_booking_status_check;
+alter table itinerary_items add constraint itinerary_items_booking_status_check
+  check (booking_status in ('none','needed','booked','walk_in'));
+
+alter table itineraries
+  add column if not exists city text,
+  add column if not exists lodging jsonb,
+  add column if not exists flights jsonb,
+  add column if not exists jpy_krw_rate numeric;
+
+-- 계정이 없는 가족도 정산에 넣을 수 있도록 이름으로 관리
+create table if not exists trip_people (
+  id uuid primary key default gen_random_uuid(),
+  itinerary_id uuid not null references itineraries(id) on delete cascade,
+  name text not null,
+  sort_order int not null default 0
+);
+create table if not exists trip_checklist (
+  id uuid primary key default gen_random_uuid(),
+  itinerary_id uuid not null references itineraries(id) on delete cascade,
+  title text not null,
+  note text,
+  url text,
+  due_date date,
+  done boolean not null default false,
+  sort_order int not null default 0
+);
+create table if not exists place_candidates (
+  id uuid primary key default gen_random_uuid(),
+  itinerary_id uuid not null references itineraries(id) on delete cascade,
+  name text not null,
+  area text,
+  map_query text,
+  price_text text,
+  note text,
+  votes int not null default 0
+);
+create index if not exists idx_people_trip on trip_people(itinerary_id);
+create index if not exists idx_checklist_trip on trip_checklist(itinerary_id);
+create index if not exists idx_candidates_trip on place_candidates(itinerary_id);
+
+alter table expenses
+  add column if not exists paid_by uuid references trip_people(id) on delete set null,
+  add column if not exists split_with uuid[],
+  add column if not exists tax_free boolean not null default false;
+alter table shopping_items
+  add column if not exists itinerary_id uuid references itineraries(id) on delete cascade;
+
+alter table trip_people enable row level security;
+alter table trip_checklist enable row level security;
+alter table place_candidates enable row level security;
+do $$
+declare t text;
+begin
+  foreach t in array array['trip_people','trip_checklist','place_candidates'] loop
+    execute format('drop policy if exists "member_all" on %I', t);
+    execute format('create policy "member_all" on %I for all to authenticated using (public.is_trip_member(itinerary_id)) with check (public.is_trip_member(itinerary_id))', t);
+  end loop;
+end $$;
+drop policy if exists "member_shopping_all" on shopping_items;
+create policy "member_shopping_all" on shopping_items for all to authenticated
+  using (itinerary_id is not null and public.is_trip_member(itinerary_id))
+  with check (itinerary_id is not null and public.is_trip_member(itinerary_id));
+
+-- 일정 파일 가져오기: 전부 성공하거나 전부 취소된다. 같은 여행을 두 번 넣지 않는다.
+alter table itineraries add column if not exists import_key text;
+create unique index if not exists idx_itineraries_import on itineraries(user_id, import_key);
+
+create or replace function public.import_trip(p jsonb)
+returns uuid language plpgsql security invoker set search_path = '' as $$
+declare tid uuid; t jsonb := p->'trip';
+begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  select id into tid from public.itineraries
+    where user_id = auth.uid() and import_key = t->>'import_key';
+  if tid is not null then return tid; end if;
+
+  insert into public.itineraries (title, city, start_date, end_date, lodging, flights, import_key)
+  values (t->>'title', t->>'city', (t->>'start_date')::date, (t->>'end_date')::date,
+          t->'lodging', t->'flights', t->>'import_key')
+  returning id into tid;
+
+  insert into public.itinerary_items
+    (itinerary_id, day_date, time, end_time, place, category, note, map_query, booking_status,
+     price_text, is_optional, people_note, links, alternatives, sort_order)
+  select tid, (x->>'day_date')::date, x->>'time', x->>'end_time', x->>'place', x->>'category',
+         x->>'note', x->>'map_query', coalesce(x->>'booking_status','none'), x->>'price_text',
+         coalesce((x->>'is_optional')::boolean,false), x->>'people_note',
+         coalesce(x->'links','[]'::jsonb), coalesce(x->'alternatives','[]'::jsonb), (n - 1)::int
+  from jsonb_array_elements(p->'items') with ordinality as e(x, n);
+
+  insert into public.trip_people (itinerary_id, name, sort_order)
+  select tid, x, (n - 1)::int from jsonb_array_elements_text(p->'people') with ordinality as e(x, n);
+
+  insert into public.trip_checklist (itinerary_id, title, note, url, due_date, sort_order)
+  select tid, x->>'title', x->>'note', x->>'url', (x->>'due_date')::date, (n - 1)::int
+  from jsonb_array_elements(p->'checklist') with ordinality as e(x, n);
+
+  insert into public.place_candidates (itinerary_id, name, area, map_query, price_text, note, votes)
+  select tid, x->>'name', x->>'area', x->>'map_query', x->>'price_text', x->>'note', coalesce((x->>'votes')::int,0)
+  from jsonb_array_elements(p->'candidates') as x;
+  return tid;
+end;
+$$;
+revoke all on function public.import_trip(jsonb) from public;
+grant execute on function public.import_trip(jsonb) to authenticated;
+
+commit;

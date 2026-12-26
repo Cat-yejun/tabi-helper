@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withAuth } from "@/lib/server-auth";
 import { anthropic, MODEL, extractJson, joinText } from "@/lib/anthropic";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // PDF(여행 일정/예약 확인서 등)를 읽어 구조화된 일정표로 변환
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest) => {
   try {
     const { pdf, city, startDate, endDate } = await req.json();
     if (!pdf) return NextResponse.json({ error: "pdf 가 필요합니다" }, { status: 400 });
@@ -49,4 +50,4 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "PDF 분석 실패" }, { status: 500 });
   }
-}
+});

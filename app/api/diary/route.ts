@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withAuth } from "@/lib/server-auth";
 import { anthropic, MODEL, joinText } from "@/lib/anthropic";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // 일정 + 가계부(영수증 시간 포함)를 받아 날짜별 감성 일기를 생성
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest) => {
   try {
     const { title, days } = await req.json() as {
       title: string;
@@ -50,4 +51,4 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "일기 생성 실패" }, { status: 500 });
   }
-}
+});

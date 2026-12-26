@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { withAuth } from "@/lib/server-auth";
 import { anthropic, MODEL, parseDataUrl, extractJson, joinText } from "@/lib/anthropic";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // 사진 속 일본어(또는 외국어)를 인식 → 번역 + 설명
-export async function POST(req: NextRequest) {
+export const POST = withAuth(async (req: NextRequest) => {
   try {
     const { image } = await req.json();
     if (!image) return NextResponse.json({ error: "image 가 필요합니다" }, { status: 400 });
@@ -41,4 +42,4 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "번역 실패" }, { status: 500 });
   }
-}
+});
