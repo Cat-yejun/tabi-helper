@@ -43,7 +43,7 @@ export default function FamilyPage() {
     if (!profile) setMsg("그런 아이디를 가진 사용자가 없어요. 먼저 가입했는지 확인해 주세요.");
     else {
       const { error } = await supabase.from("trip_members").insert({ itinerary_id: trip!.id, user_id: profile.id, role: "member" });
-      if (error) setMsg(error.code === "23505" ? "이미 함께하는 가족이에요." : "추가하지 못했어요: " + error.message);
+      if (error) setMsg(error.code === "23505" ? "이미 함께하는 가족이에요." : "가족을 여행에 추가하지 못했어요: " + error.message);
       else {
         setName("");
         setMsg(`${profile.username} 님을 추가했어요.`);
@@ -56,7 +56,7 @@ export default function FamilyPage() {
   async function remove(m: Member) {
     if (!confirm(`${m.username} 님을 이 여행에서 뺄까요?`)) return;
     const { error } = await supabase.from("trip_members").delete().eq("itinerary_id", trip!.id).eq("user_id", m.user_id);
-    if (error) setMsg("빼지 못했어요: " + error.message);
+    if (error) setMsg("가족을 여행에서 빼지 못했어요: " + error.message);
     await load();
   }
 

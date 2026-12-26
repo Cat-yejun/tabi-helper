@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Icon from "@/components/Icon";
 
 // 네이티브 카메라 앱을 띄우지 않고 브라우저 안에서 바로 촬영 → 셔터음 없음
 // (한국/일본 단말기는 법규상 네이티브 카메라 앱 셔터음을 끌 수 없어, 이 방식으로 우회)
@@ -49,7 +50,7 @@ export default function InAppCamera({
         }
         setReady(true);
       } catch {
-        setErr("카메라를 열 수 없어요. 브라우저 권한을 허용했는지 확인하세요.");
+        setErr("카메라를 열지 못했어요. 브라우저 설정에서 카메라 권한을 허용해 주세요.");
       }
     })();
     return () => {
@@ -71,7 +72,7 @@ export default function InAppCamera({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-black" role="dialog" aria-modal="true" aria-label="사진 촬영">
       <div className="relative flex-1">
         <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
         <canvas ref={canvasRef} className="hidden" />
@@ -95,10 +96,11 @@ export default function InAppCamera({
           사진 촬영
         </span>
         {zoomRange && (
-          <div className="absolute inset-x-8 bottom-4 flex items-center gap-2 rounded-full bg-black/50 px-4 py-2">
+          <div className="absolute inset-x-8 bottom-4 flex items-center gap-2 bg-black/80 px-4 py-2">
             <span className="text-xs text-white">확대</span>
             <input
               type="range"
+              aria-label="카메라 확대"
               min={zoomRange.min}
               max={zoomRange.max}
               step={zoomRange.step}
@@ -110,7 +112,6 @@ export default function InAppCamera({
               }}
               className="flex-1 accent-white"
             />
-            <span className="w-9 text-right text-xs text-white">{zoom.toFixed(1)}×</span>
           </div>
         )}
       </div>
@@ -119,8 +120,8 @@ export default function InAppCamera({
           onClick={shoot}
           aria-label="찍기"
           disabled={!ready}
-          className="h-16 w-16 rounded-full border-4 border-white bg-white/20 disabled:opacity-30"
-        />
+          className="flex min-h-[64px] items-center gap-3 px-6 text-white disabled:opacity-30"
+        ><Icon name="camera" size={40} />촬영</button>
       </div>
     </div>
   );

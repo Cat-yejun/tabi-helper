@@ -10,15 +10,14 @@ import { Header } from "@/components/ui";
 import Markdown from "@/components/Markdown";
 import { fileToResizedDataUrl } from "@/lib/image";
 
-const suggestions = (city: string) => [
-  `${city}에서 전철 탈 때 알아둘 것`,
-  "근처에서 먹을 만한 음식 추천해줘",
-  "편의점에서 쓸 일본어 알려줘",
-  "식당에서 인원수 말하는 법",
+const suggestions = (city: string, people: number) => [
+  `${city}에서 전철 환승할 때 개찰구를 나가야 하나요?`,
+  "이 메뉴판의 음식과 가격을 번역해 주세요.",
+  people ? `식당에서 ${people}명이라고 일본어로 어떻게 말하나요?` : "식당에서 빈자리가 있는지 일본어로 물어보고 싶어요.",
 ];
 
 export default function AssistantPage() {
-  const { trip, offline } = useTrip();
+  const { trip, data, offline } = useTrip();
   const city = trip?.city || "일본";
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -72,12 +71,12 @@ export default function AssistantPage() {
   }
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    endRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, [messages, loading]);
 
   async function send(text: string, image?: string | null) {
     const content = text.trim();
-    if ((!content && !image) || loading) return;
+    if ((!content && !image) || loading || offline) return;
     setInput("");
     setLoading(true);
 
@@ -95,13 +94,13 @@ export default function AssistantPage() {
         setActiveId(convId);
       }
 
-      const userMsg: ChatMessage = { role: "user", content: content || "이 사진에 대해 설명해줘.", image: image || null };
+      const userMsg: ChatMessage = { role: "user", content: content || "이 사진의 일본어와 가격을 설명해 주세요.", image: image || null };
       const next = [...messages, userMsg];
       setMessages(next);
       // DB엔 텍스트만 저장(이미지 용량 큼). 사진 첨부 표시만 남김
       await supabase.from("chat_messages").insert({
         role: "user",
-        content: (image ? "(사진) " : "") + (content || "이 사진에 대해 설명해줘."),
+        content: (image ? "(사진) " : "") + (content || "이 사진의 일본어와 가격을 설명해 주세요."),
         conversation_id: convId,
       });
 
@@ -115,7 +114,7 @@ export default function AssistantPage() {
       await supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
       loadConversations();
     } catch (err: any) {
-      setMessages((m) => [...m, { role: "assistant", content: "죄송해요, 답변을 가져오지 못했어요. (" + err.message + ")" }]);
+      setMessages((m) => [...m, { role: "assistant", content: "질문에 답하지 못했어요. 다시 전송해 주세요. (" + err.message + ")" }]);
     } finally {
       setLoading(false);
     }
@@ -129,10 +128,10 @@ export default function AssistantPage() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-var(--nav)-var(--safe))] flex-col bg-paper">
+    <div className="tool-page flex min-h-[calc(100dvh-var(--nav)-var(--safe)-24px)] flex-col bg-paper">
       <Header
         title="여행 비서"
-        subtitle={activeId ? conversations.find((c) => c.id === activeId)?.title : "새 대화"}
+        subtitle={conversations.find((c) => c.id === activeId)?.title}
         right={
           <div className="flex items-center gap-3">
             <button className="min-h-[44px] text-sm font-bold" onClick={newConversation}>새 대화</button>
@@ -141,14 +140,14 @@ export default function AssistantPage() {
         }
       />
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-4 pb-2">
+      <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-2 pt-4">
         {messages.length === 0 && (
           <div className="space-y-2">
-            <div className="card p-4 text-sm text-muted">
-              안녕하세요! 교통·맛집·일본어·환율 등 여행 중 궁금한 걸 편하게 물어보세요.
-            </div>
-            {suggestions(city).map((s) => (
-              <button key={s} className="btn-ghost w-full text-left text-sm" onClick={() => send(s)}>
+            <p className="border-b border-line pb-4 text-sm text-muted">
+              {trip ? `${trip.city || trip.title}의 전철 이용법이나 식당에서 쓸 일본어를 물어보세요. 메뉴판 사진도 보낼 수 있어요.` : "여행할 도시와 궁금한 내용을 적어 주세요. 메뉴판 사진도 보낼 수 있어요."}
+            </p>
+            {suggestions(city, data.people.length).map((s) => (
+              <button key={s} className="suggestion w-full text-left text-sm" onClick={() => send(s)}>
                 {s}
               </button>
             ))}
@@ -158,8 +157,8 @@ export default function AssistantPage() {
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div
-              className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                m.role === "user" ? "whitespace-pre-wrap bg-ink text-white" : "border border-line bg-white text-ink"
+              className={`max-w-full rounded-sm px-3.5 py-2.5 text-sm leading-relaxed ${
+                m.role === "user" ? "whitespace-pre-wrap bg-ink text-white" : "border-b border-line text-ink"
               }`}
             >
               {m.role === "user" && m.image && (
@@ -174,11 +173,7 @@ export default function AssistantPage() {
         {loading && (
           <div className="flex justify-start">
             <div className="rounded-2xl border border-line bg-white px-4 py-3">
-              <span className="flex gap-1">
-                <span className="h-2 w-2 animate-bounce rounded-full bg-muted [animation-delay:-0.2s]" />
-                <span className="h-2 w-2 animate-bounce rounded-full bg-muted [animation-delay:-0.1s]" />
-                <span className="h-2 w-2 animate-bounce rounded-full bg-muted" />
-              </span>
+              <span role="status">질문에 답하는 중…</span>
             </div>
           </div>
         )}
@@ -198,7 +193,7 @@ export default function AssistantPage() {
           <button
             className="btn-ghost shrink-0 px-3"
             onClick={() => imgRef.current?.click()}
-            disabled={loading}
+            disabled={loading || offline}
             aria-label="사진 첨부"
           >
             <Icon name="camera" />
@@ -206,7 +201,8 @@ export default function AssistantPage() {
           <textarea
             className="field max-h-28 flex-1 resize-none"
             rows={1}
-            placeholder={offline ? "인터넷에 연결되면 물어볼 수 있어요" : pendingImage ? "사진에 대해 물어보세요…" : "메시지 입력…"}
+            aria-label="여행 질문"
+            placeholder={offline ? "인터넷에 연결되면 물어볼 수 있어요" : pendingImage ? "사진에서 궁금한 내용" : "전철이나 일본어 질문"}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -247,12 +243,12 @@ export default function AssistantPage() {
                   }`}
                 >
                   <button className="min-w-0 flex-1 text-left" onClick={() => selectConversation(c.id)}>
-                    <p className="truncate text-sm font-medium text-ink">{c.title}</p>
+                    <p className="break-words text-sm font-medium text-ink">{c.title}</p>
                     <p className="text-xs text-muted">
                       {c.updated_at && new Date(c.updated_at).toLocaleDateString("ko-KR")}
                     </p>
                   </button>
-                  <button className="shrink-0 text-xs text-torii" onClick={() => deleteConversation(c.id)}>
+                  <button className="shrink-0 text-xs text-torii" disabled={offline} onClick={() => deleteConversation(c.id)}>
                     삭제
                   </button>
                 </div>

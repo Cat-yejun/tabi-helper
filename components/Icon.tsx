@@ -1,36 +1,8 @@
-const PATHS = {
-  today: "M4 5.5C7 4 10 4.5 12 6c2-1.5 5-2 8-.5V19c-3-1.5-6-1-8 .5-2-1.5-5-2-8-.5zM12 6v13.5",
-  plan: "M6 8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5",
-  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5",
-  translate: "M3 6h9M7.5 3.5V6c0 4-2 6-4.5 7.500M5 9c1 2.5 3 4 5.500 4.500M12 21l4.5-11L21 21M13.500 17.500h6",
-  more: "M5.500 4H9a1.500 1.500 0 0 1 1.500 1.500V9A1.500 1.500 0 0 1 9 10.500H5.500A1.500 1.500 0 0 1 4 9V5.500A1.500 1.500 0 0 1 5.500 4zM15 4h3.500A1.500 1.500 0 0 1 20 5.500V9a1.500 1.500 0 0 1-1.500 1.500H15A1.500 1.500 0 0 1 13.500 9V5.500A1.500 1.500 0 0 1 15 4zM5.500 13.500H9a1.500 1.500 0 0 1 1.500 1.500v3.500A1.500 1.500 0 0 1 9 20H5.500A1.500 1.500 0 0 1 4 18.500V15a1.500 1.500 0 0 1 1.500-1.500zM15 13.500h3.500A1.500 1.500 0 0 1 20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15a1.500 1.500 0 0 1-1.500-1.500V15a1.500 1.500 0 0 1 1.500-1.500z",
-  stamp: "M9 13c1-2-1-4-1-6a4 4 0 0 1 8 0c0 2-2 4-1 6h3a2 2 0 0 1 2 2v2H4v-2a2 2 0 0 1 2-2zM5 21h14",
-  check: "M9 4h6v3H9zM9 5.500H6V21h12V5.500h-3M9 14l2 2 4-4.500",
-  bag: "M5 8h14l1 13H4zM9 8V6.500a3 3 0 0 1 6 0V8",
-  journal: "M6 3h13v18H6zM9.500 3v18M12.500 8h3.500M12.500 12h3.500M4 7h3M4 12h3M4 17h3",
-  map: "M9 4L3.500 6.500V20L9 17.500l6 2.500 5.500-2.500V4L15 6.500zM9 4v13.500M15 6.500V20",
-  chat: "M4 5h16v11h-8l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01",
-  people: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-3.500 2.500-6 6-6s6 2.500 6 6M16 4.500a3.500 3.500 0 0 1 0 6.500M17.500 14.500c2 .8 3.500 2.800 3.500 5.500",
-  import: "M12 3v11M8 10.500l4 4 4-4M4 15v5h16v-5",
-  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 21c0-4 3.500-6.500 7.500-6.500s7.500 2.500 7.500 6.500",
-  camera: "M4 7.500h4L9.500 5h5L16 7.500h4V19H4zM12 16.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z",
-  photo: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01",
-  video: "M3 6.500h12v11H3zM15 10.500l6-3v9l-6-3",
-  mic: "M12 14.500a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5.500a3 3 0 0 0 3 3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3",
-  pin: "M12 21c4-4.500 6.500-7.500 6.500-11a6.500 6.500 0 0 0-13 0c0 3.500 2.500 6.500 6.500 11zM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z",
-  pencil: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
-} as const;
+"use client";
 
-export type IconName = keyof typeof PATHS;
+export type IconName = "today" | "plan" | "receipt" | "translate" | "more" | "stamp" | "check" | "bag" | "journal" | "map" | "chat" | "people" | "import" | "user" | "camera" | "photo" | "video" | "mic" | "pin" | "pencil" | "train" | "walk" | "close" | "done";
 
-export default function Icon({ name, size = 20, className = "" }: { name: IconName; size?: number; className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"
-      className={`inline-block shrink-0 align-[-0.25em] ${className}`}
-      fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"
-    >
-      <path d={PATHS[name]} />
-    </svg>
-  );
+export default function Icon({ name, size = 24, className = "" }: { name: IconName; size?: number; className?: string }) {
+  // These objects are embroidered artwork, never font glyphs.
+  return <img src={`/embroidery/icon-${name}.webp`} width={size} height={size} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} className={`inline-block shrink-0 object-contain align-middle ${className}`} />;
 }

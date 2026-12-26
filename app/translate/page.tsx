@@ -26,7 +26,7 @@ async function inpaintImage(imageSrc: string): Promise<{ dataUrl: string; count:
     drawSrc = await new Promise<string>((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(r.result as string);
-      r.onerror = () => reject(new Error("이미지 변환 실패"));
+      r.onerror = () => reject(new Error("사진의 일본어를 한국어로 바꾸지 못했어요"));
       r.readAsDataURL(blob);
     });
   }
@@ -34,7 +34,7 @@ async function inpaintImage(imageSrc: string): Promise<{ dataUrl: string; count:
   const img = new Image();
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
-    img.onerror = () => reject(new Error("이미지 로드 실패"));
+    img.onerror = () => reject(new Error("번역할 사진을 불러오지 못했어요"));
     img.src = drawSrc;
   });
   const c = document.createElement("canvas");
@@ -101,8 +101,8 @@ export default function TranslatePage() {
   useEffect(() => { loadHistory(); }, []);
 
   return (
-    <>
-      <Header title="번역" subtitle="사진 · 실시간 · 음성" />
+    <div className="tool-page">
+      <Header title="일본어 번역" />
 
       <fieldset disabled={offline} className="min-h-[80dvh] min-w-0 bg-paper p-4">
         {offline && <p className="notice mb-4">번역은 인터넷에 연결되어야 쓸 수 있어요.</p>}
@@ -145,8 +145,8 @@ export default function TranslatePage() {
                     </span>
                   )}
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-muted">{h.original}</p>
-                    <p className="truncate font-medium text-ink">{h.translation}</p>
+                    <p className="break-words text-sm text-muted">{h.original}</p>
+                    <p className="break-words font-medium text-ink">{h.translation}</p>
                     {h.replaced_url && <span className="text-xs text-transit">덮어쓴 사진 있음</span>}
                   </div>
                 </button>
@@ -161,7 +161,7 @@ export default function TranslatePage() {
       <style jsx global>{`
         @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
       `}</style>
-    </>
+    </div>
   );
 }
 
@@ -186,7 +186,7 @@ function HistoryDetail({ item, onClose, onUpdated }: { item: Translation; onClos
       onUpdated();
       if (count === 0) alert("인식된 글자가 없어 덮어쓸 내용이 없었어요.");
     } catch (e: any) {
-      alert("변환 실패: " + e.message);
+      alert("사진 속 글자를 바꾸지 못했어요: " + e.message);
     } finally {
       setWorking(false);
     }
@@ -280,7 +280,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
         onSaved();
       } catch { /* 저장 실패해도 결과는 표시 */ }
     } catch (err: any) {
-      alert("번역 실패: " + err.message);
+      alert("사진 속 일본어를 번역하지 못했어요: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -305,7 +305,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
-        img.onerror = () => reject(new Error("이미지 로드 실패"));
+        img.onerror = () => reject(new Error("번역할 사진을 불러오지 못했어요"));
         img.src = image;
       });
       const c = canvasRef.current!;
@@ -348,7 +348,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
         onSavedRef.current?.();
       } catch { /* 저장 실패해도 화면 표시는 유지 */ }
     } catch (e: any) {
-      alert("이미지 변환 실패: " + e.message + "\n(인식이 어려운 사진일 수 있어요)");
+      alert("사진의 일본어를 한국어로 바꾸지 못했어요: " + e.message + "\n(인식이 어려운 사진일 수 있어요)");
     } finally {
       setInpainting(false);
     }
@@ -362,13 +362,13 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
       )}
 
       {!image && !loading && (
-        <div className="card p-6 text-center text-muted">
-          <p className="mb-4 text-4xl">あ→가</p>
-          <p className="mb-4 text-sm">메뉴판 · 표지판 · 안내문을 인식해요</p>
+        <div className="py-3 text-muted">
+
+          <p className="mb-4 text-sm">메뉴판이나 안내문을 찍어 주세요. 사진 속 일본어를 한국어로 옮겨요.</p>
           <div className="flex gap-2">
-            <button className="btn-accent flex-1 text-sm" onClick={() => setShowCam(true)}><Icon name="camera" />사진 촬영</button>
-            <button className="btn-ghost flex-1 text-sm" onClick={() => fileRef.current?.click()}><Icon name="photo" />앨범에서</button>
+            <button className="stitch" onClick={() => setShowCam(true)}><span>일본어 사진 찍기</span></button>
           </div>
+          <button className="link mt-3" onClick={() => fileRef.current?.click()}>앨범에서 사진 고르기</button>
         </div>
       )}
 
@@ -385,7 +385,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
           {(loading || inpainting) && (
             <div className="absolute inset-0 flex items-center justify-center bg-ink/40">
               <div className="rounded-xl bg-white px-4 py-3">
-                <Spinner label={inpainting ? "이미지 속 글자 바꾸는 중…" : "읽는 중…"} />
+                <Spinner label={inpainting ? "이미지 속 글자 바꾸는 중…" : "사진의 일본어를 읽는 중…"} />
               </div>
             </div>
           )}
@@ -464,7 +464,7 @@ function LiveCameraMode({ onSaved }: { onSaved: () => void }) {
         if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
         setReady(true);
       } catch {
-        setErr("카메라를 열 수 없어요. 권한을 허용했는지 확인하세요. (HTTPS 또는 localhost 필요)");
+        setErr("카메라를 열지 못했어요. 브라우저 설정에서 카메라 권한을 허용해 주세요.");
       }
     })();
     return () => {
@@ -513,7 +513,7 @@ function LiveCameraMode({ onSaved }: { onSaved: () => void }) {
       });
       onSaved();
       alert("저장했어요");
-    } catch (e: any) { alert("저장 실패: " + e.message); }
+    } catch (e: any) { alert("번역 결과를 저장하지 못했어요: " + e.message); }
   }
 
   if (err) return <p className="rounded-xl bg-torii/10 p-4 text-sm text-torii">{err}</p>;
@@ -530,7 +530,7 @@ function LiveCameraMode({ onSaved }: { onSaved: () => void }) {
         <canvas ref={canvasRef} className="hidden" />
         {!ready && <div className="absolute inset-0 flex items-center justify-center text-white"><Spinner label="카메라 켜는 중…" /></div>}
         <div className="absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white">
-          {busy ? (<><span className="h-2 w-2 animate-pulse rounded-full bg-torii" /> 번역 중</>) : sub === "auto" ? (<><span className="h-2 w-2 rounded-full bg-transit" /> 자동 (3초마다)</>) : (<>화면을 탭하세요</>)}
+          {busy ? (<><span className="h-2 w-2 animate-pulse rounded-full bg-torii" /> 번역 중</>) : sub === "auto" ? (<><span className="h-2 w-2 rounded-full bg-transit" /> 자동 (3초마다)</>) : (<>번역할 글자가 보이면 화면을 눌러 주세요</>)}
         </div>
         {result && (
           <button onClick={() => setHideBubble((h) => !h)} className="absolute right-3 top-3 z-20 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white">
@@ -548,7 +548,7 @@ function LiveCameraMode({ onSaved }: { onSaved: () => void }) {
         {sub === "tap" && <button className="btn-primary flex-1" onClick={capture} disabled={busy || !ready}>{busy ? "번역 중…" : "지금 번역"}</button>}
         {result && <button className="btn-ghost flex-1 text-sm" onClick={saveCurrent}>이 번역 저장</button>}
       </div>
-      <p className="mt-2 text-center text-xs text-muted">자동 번역은 호출량이 많아 비용이 늘 수 있어요. 평소엔 ‘탭’ 모드를 권장합니다.</p>
+      <p className="mt-2 text-center text-xs text-muted">자동 번역은 3초마다 사진을 전송해요. 필요한 순간만 번역하려면 ‘탭하면 번역’을 골라 주세요.</p>
     </div>
   );
 }
@@ -583,7 +583,7 @@ function VoiceMode({ onSaved }: { onSaved: () => void }) {
         const dataUrl: string = await new Promise((resolve, reject) => {
           const r = new FileReader();
           r.onload = () => resolve(r.result as string);
-          r.onerror = () => reject(new Error("오디오 변환 실패"));
+          r.onerror = () => reject(new Error("녹음한 음성을 읽지 못했어요"));
           r.readAsDataURL(blob);
         });
         const { data } = await apiPost<{ data: { original: string; translation: string } }>("/api/voice", { audio: dataUrl });
@@ -607,7 +607,7 @@ function VoiceMode({ onSaved }: { onSaved: () => void }) {
       setListening(true);
       loop();
     } catch {
-      setErr("마이크를 열 수 없어요. 권한을 허용했는지 확인하세요.");
+      setErr("마이크를 열지 못했어요. 브라우저 설정에서 마이크 권한을 허용해 주세요.");
     }
   }
 
@@ -645,7 +645,7 @@ function VoiceMode({ onSaved }: { onSaved: () => void }) {
         ))}
       </div>
       <p className="mt-3 text-center text-xs text-muted">
-        4초 단위로 끊어 인식해요. 정확도를 위해 또박또박 말한 뒤 잠깐 멈춰주세요. (Google Speech-to-Text 사용, 비용이 발생할 수 있어요)
+        음성을 4초씩 나눠 번역해요. 한 문장을 말한 뒤 잠깐 멈춰 주세요.
       </p>
     </div>
   );

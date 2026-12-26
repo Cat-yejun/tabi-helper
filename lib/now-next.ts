@@ -3,7 +3,7 @@ import type { LocalTime } from "./date";
 
 export type NowNext =
   | { kind: "before" } // 여행 시작 전
-  | { kind: "now" | "next"; item: ItineraryItem; following: ItineraryItem | null }
+  | { kind: "now" | "next"; item: ItineraryItem; items: ItineraryItem[]; following: ItineraryItem | null }
   | { kind: "tomorrow"; item: ItineraryItem } // 오늘은 끝, 다음 날 첫 일정
   | { kind: "after" }; // 남은 일정 없음
 
@@ -20,7 +20,7 @@ export function byTime(a: ItineraryItem, b: ItineraryItem): number {
   );
 }
 
-// 지금 화면에 크게 보여줄 일정 하나를 고른다.
+// 지금 화면에 보여줄 일정을 고르고 같은 시작 시각의 일정은 함께 묶는다.
 // foldOptional: 오늘 남은 선택 일정은 건너뛴다 ("오늘은 여기까지")
 export function pickNowNext(
   items: ItineraryItem[],
@@ -41,13 +41,16 @@ export function pickNowNext(
     if (start && start <= now.time) current = i;
   });
 
-  const pick = (kind: "now" | "next", i: number): NowNext => ({
-    kind,
-    item: today[i],
-    following: today.slice(i + 1).find((x) => !x.visited_at) ?? null,
-  });
+  const groupAt = (i: number) => today.filter((x) =>
+    !x.visited_at && (clock(today[i].time) ? clock(x.time) === clock(today[i].time) : x.id === today[i].id)
+  );
+  const pick = (kind: "now" | "next", i: number): NowNext => {
+    const group = groupAt(i);
+    return { kind, item: group[0], items: group,
+      following: today.slice(i + 1).find((x) => !x.visited_at && !group.includes(x)) ?? null };
+  };
 
-  if (current >= 0 && !today[current].visited_at) {
+  if (current >= 0 && groupAt(current).length > 0) {
     // 하루의 마지막 일정은 끝 시각이 지나면 끝난 것으로 본다. 끝이 시작보다 이르면 자정을 넘긴 일정
     const start = clock(today[current].time)!;
     const end = clock(today[current].end_time);

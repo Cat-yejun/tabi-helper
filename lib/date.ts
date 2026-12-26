@@ -30,3 +30,8 @@ export function dateRange(start: string, end: string): string[] {
 // "12월 28일 월요일"
 export const formatDay = (date: string): string =>
   new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", month: "long", day: "numeric", weekday: "long" }).format(utc(date));
+
+export const formatMonthDay = (date: string | null | undefined): string =>
+  date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC", month: "long", day: "numeric" }).format(utc(date))
+    : "날짜 미정";

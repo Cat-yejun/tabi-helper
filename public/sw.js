@@ -1,16 +1,18 @@
 // 화면 파일을 미리 저장해 인터넷 없이도 연다.
 // 여행 내용은 IndexedDB(lib/offline.ts)가 맡고, /api 와 인증 요청은 여기서 건드리지 않는다.
-const CACHE = "tabi-" + (new URL(self.location.href).searchParams.get("v") || "dev");
+const CACHE = "tabi-embroidered-v2-" + (new URL(self.location.href).searchParams.get("v") || "dev");
 const PAGES = [
   "/", "/itinerary", "/expenses", "/translate", "/more", "/stamps", "/checklist",
   "/shopping", "/journal", "/map", "/assistant", "/family", "/import", "/account",
 ];
 const ART = [
-  "linen-navy.webp", "btn-red.webp", "tab-red.webp", "tab-gold.webp", "tab-teal.webp", "tab-navy.webp",
+  "linen-navy.webp", "btn-red.webp", "btn-navy.webp",
   "patch-record.webp", "patch-tower.webp", "patch-coffee.webp", "patch-station.webp", "cover-emblem.webp",
   "paper-waves.svg", "paper-rosette.svg",
+  ..."today plan receipt translate more stamp check bag journal map chat people import user camera photo video mic pin pencil train walk close done".split(" ").map((name) => `icon-${name}.webp`),
+  "item-suitcase.webp", "item-receipt.webp", "item-shopping.webp",
 ].map((f) => "/embroidery/" + f);
-const LARGE = ["/embroidery/dahaengche.woff2", "/icons/app-192.png", "/manifest.webmanifest"];
+const LARGE = ["/embroidery/dahaengche.woff2", "/icons/app-192.png", "/icons/app-180.png", "/icons/app-512.png", "/manifest.webmanifest"];
 const PAGE_TIMEOUT_MS = 4000;
 
 async function savePage(cache, path) {
@@ -21,11 +23,26 @@ async function savePage(cache, path) {
   return html.match(/\/_next\/static\/[^"'\\\s)]+\.(?:js|css)/g) || [];
 }
 
+async function saveArt(cache, path) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
+  try {
+    const response = await fetch(path, { cache: "reload", signal: controller.signal });
+    if (response.ok) await cache.put(path, response);
+  } catch {
+    // Missing artwork or a slow connection must not hold up offline pages.
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     const assets = (await Promise.all(PAGES.map((p) => savePage(cache, p)))).flat();
-    await cache.addAll([...new Set([...assets, ...ART])]);
+    await cache.addAll([...new Set(assets)]);
+    // Artwork arrives independently. A missing picture must not prevent offline pages.
+    await Promise.all(ART.map((path) => saveArt(cache, path)));
     await self.skipWaiting();
   })());
 });

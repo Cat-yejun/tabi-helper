@@ -48,8 +48,15 @@ function ItineraryInner() {
   const index = days.indexOf(day);
   const list = byDay[day] || [];
   const patch = patchFor(index, trip.city);
-  const people = [...new Set(list.map((x) => x.people_note).filter((p) => p && /^\d+명$/.test(p)))].join(" → ") ||
-    (data.people.length ? `${data.people.length}명` : "");
+  // "3명", "여기부터 4명"처럼 인원수로 끝나는 메모만 센다
+  const counts = list.flatMap((x) => {
+    const n = x.people_note?.match(/(\d+)명$/)?.[1];
+    return n ? [{ n, time: x.time }] : [];
+  });
+  const changes = counts.filter((x, i) => i === 0 || x.n !== counts[i - 1].n);
+  const people = changes.length > 1
+    ? `처음에는 ${changes[0].n}명, ${changes.slice(1).map((x) => `${x.time ? `${x.time}부터` : "나중에"} ${x.n}명`).join(", ")}이 함께 움직여요.`
+    : changes.length || data.people.length ? `${changes[0]?.n ?? data.people.length}명이 함께 움직여요.` : "";
   const dinner = list.find((x) => x.category === "식사" && (clock(x.time) || "") >= "17:00");
 
   async function saveItem() {
@@ -108,15 +115,13 @@ function ItineraryInner() {
         top={
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="cap">{day === UNDATED ? "날짜 미정" : formatDay(day)}{day === today && " · 오늘"}</p>
-              <h1 className="page-title mb-3 mt-1">{dayTitle(list)}</h1>
-              <dl className="facts">
-                {people && <div className="wide"><dt>인원</dt><dd>{people}</dd></div>}
-                {dinner && <div className="wide"><dt>저녁</dt><dd>{dinner.place}</dd></div>}
-              </dl>
+              <h1 className="page-title">{day === UNDATED ? "날짜 미정" : formatDay(day)}</h1>
+              <p className="mb-4 mt-2 text-lg font-bold">{dayTitle(list)}</p>
+              {people && <p>{people}</p>}
+              {dinner && <p className="mt-2">저녁은 {dinner.place}에서 먹어요.</p>}
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={patch.src} alt={patch.alt} className="patch w-[40%] max-w-[142px]" />
+            <img src={patch.src} alt={patch.alt} className="patch w-[27%] max-w-[104px]" />
           </div>
         }
         bottom={
@@ -172,8 +177,8 @@ function Stop({ it, next, today, onEdit, onRemove }: {
   const facts = [it.price_text, it.people_note, it.is_optional && "선택"].filter(Boolean).join(" · ");
 
   function toggleStamp() {
-    if (it.visited_at && !confirm("도장을 취소할까요?")) return;
-    setPressed(!it.visited_at);
+    if (it.visited_at && !confirm(it.category === "이동" ? "이동 완료 표시를 취소할까요?" : "도장을 취소할까요?")) return;
+    setPressed(!it.visited_at && it.category !== "이동");
     updateItem(it.id, { visited_at: it.visited_at ? null : new Date().toISOString() });
   }
 
@@ -184,7 +189,7 @@ function Stop({ it, next, today, onEdit, onRemove }: {
           <span className="w-[3.1em] shrink-0 text-sm font-extrabold text-transit">{it.time || "—"}</span>
           <span className="min-w-0 flex-1 basis-32">
             <span className="block text-[16.5px] font-bold leading-snug">{it.place}</span>
-            {it.note && <span className={`text-sm text-muted ${open ? "block" : "line-clamp-2"}`}>{it.note}</span>}
+            {it.note && <span className={`text-sm text-muted ${open || it.category === "이동" ? "block" : "line-clamp-2"}`}>{it.note}</span>}
             {facts && <span className="block text-sm text-muted">{facts}</span>}
             {it.booking_status !== "none" && (
               <span className={`block text-sm font-bold ${STATUS_COLOR[it.booking_status]}`}>{BOOKING_LABEL[it.booking_status]}</span>
@@ -193,11 +198,11 @@ function Stop({ it, next, today, onEdit, onRemove }: {
           </span>
         </button>
         <button
-          className={it.visited_at ? `shrink-0 ${pressed ? "stamp-press" : ""}` : "stamp-blank shrink-0"}
+          className={it.category === "이동" ? "link w-[62px] shrink-0 justify-center text-sm" : it.visited_at ? `shrink-0 ${pressed ? "stamp-press" : ""}` : "stamp-blank shrink-0"}
           disabled={offline} onClick={toggleStamp}
-          aria-label={it.visited_at ? `${it.place} 도장 취소` : `${it.place} 도장 찍기`}
+          aria-label={`${it.place} ${it.category === "이동" ? (it.visited_at ? "이동 완료 취소" : "이동 완료") : (it.visited_at ? "도장 취소" : "도장 찍기")}`}
         >
-          {it.visited_at ? <Stamp item={it} size={70} /> : "도장"}
+          {it.category === "이동" ? (it.visited_at ? "완료 취소" : "이동 완료") : it.visited_at ? <Stamp item={it} size={70} /> : "도장"}
         </button>
       </div>
 
@@ -206,10 +211,10 @@ function Stop({ it, next, today, onEdit, onRemove }: {
           {it.end_time && <p className="text-sm text-muted">{it.time}–{it.end_time}</p>}
           {it.address && <p className="text-sm text-muted">{it.address}</p>}
           <div className="flex flex-wrap gap-x-4">
-            <a className="link" href={transitUrl(placeQuery(it))} target="_blank" rel="noopener noreferrer">전철 길찾기</a>
+            {!(it.category === "이동" && it.links.some((l) => l.label === "이동 경로")) && <a className="link" href={transitUrl(placeQuery(it))} target="_blank" rel="noopener noreferrer">전철 길찾기</a>}
             <Link className="link" href={`/map?toName=${encodeURIComponent(placeQuery(it))}&useMyLocation=1`}>걸어서 가기</Link>
             {it.links.map((l) => (
-              <a key={l.url} className="link" href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>
+              <a key={l.url} className={it.category === "이동" && l.label === "이동 경로" ? "stitch order-first w-full" : "link"} href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>
             ))}
           </div>
           <label className="flex items-center gap-3 text-sm">

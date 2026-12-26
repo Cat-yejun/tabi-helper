@@ -80,7 +80,7 @@ export default function TripProvider({ userId, children }: { userId: string; chi
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [tripId, setTripId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [offline, setOffline] = useState(false);
+  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
   const [problem, setProblem] = useState("");
   const seq = useRef(0);
   const loadedAt = useRef(0);
@@ -159,7 +159,7 @@ export default function TripProvider({ userId, children }: { userId: string; chi
   const save = useCallback(async (q: PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await q;
     if (error) {
-      alert("저장하지 못했어요: " + error.message);
+      alert("일정 변경을 저장하지 못했어요: " + error.message);
       await load();
     }
   }, [load]);

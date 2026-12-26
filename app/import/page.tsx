@@ -1,4 +1,5 @@
 "use client";
+import ItemArt from "@/components/ItemArt";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -28,7 +29,7 @@ export default function ImportPage() {
     setBusy(true);
     const { data, error } = await supabase.rpc("import_trip", { p: file });
     if (error) {
-      setErrors(["저장하지 못했어요: " + error.message]);
+      setErrors(["파일의 일정을 저장하지 못했어요: " + error.message]);
       setBusy(false);
       return;
     }
@@ -44,6 +45,7 @@ export default function ImportPage() {
       top={<PageTitle title="일정 파일 가져오기" subtitle="JSON 파일을 고르면 저장하기 전에 먼저 보여드려요." />}
       bottom={
         <div className="space-y-4">
+          {!file && <ItemArt name="suitcase" />}
           <label className={`btn-ghost w-full cursor-pointer ${offline ? "opacity-40" : ""}`}>
             {file ? "다른 파일 고르기" : "파일 고르기"}
             <input type="file" accept="application/json,.json" className="sr-only" onChange={pick} disabled={offline} />

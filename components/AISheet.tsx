@@ -60,7 +60,7 @@ export default function AISheet({ onClose, onDone }: { onClose: () => void; onDo
       const { data } = await apiPost<{ data: any }>("/api/itinerary", { prompt, city, startDate: start, endDate: end });
       await savePlan(data);
     } catch (err: any) {
-      alert("생성 실패: " + err.message);
+      alert("일정을 만들지 못했어요: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -73,13 +73,13 @@ export default function AISheet({ onClose, onDone }: { onClose: () => void; onDo
       const pdfDataUrl = await new Promise<string>((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(r.result as string);
-        r.onerror = () => reject(new Error("PDF 를 읽지 못했습니다"));
+        r.onerror = () => reject(new Error("PDF 파일을 읽지 못했어요."));
         r.readAsDataURL(pdfFile);
       });
       const { data } = await apiPost<{ data: any }>("/api/itinerary/pdf", { pdf: pdfDataUrl, city, startDate: start, endDate: end });
       await savePlan(data);
     } catch (err: any) {
-      alert("PDF 분석 실패: " + err.message);
+      alert("PDF에서 일정을 읽지 못했어요: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -91,7 +91,7 @@ export default function AISheet({ onClose, onDone }: { onClose: () => void; onDo
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40">
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-paper p-4">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
-        <h2 className="mb-1 font-round text-lg font-bold">AI 일정 만들기</h2>
+        <h2 className="mb-1 text-lg font-bold">AI 일정 만들기</h2>
 
         <div className="my-3 flex gap-2">
           <button
@@ -110,7 +110,7 @@ export default function AISheet({ onClose, onDone }: { onClose: () => void; onDo
 
         {tab === "text" ? (
           <>
-            <p className="mb-2 text-sm text-muted">가고 싶은 곳·분위기·기간을 자유롭게 적어보세요.</p>
+            <p className="mb-2 text-sm text-muted">가고 싶은 장소와 이동할 날짜를 적어 주세요.</p>
             <textarea
               className="field"
               rows={4}
@@ -122,7 +122,7 @@ export default function AISheet({ onClose, onDone }: { onClose: () => void; onDo
         ) : (
           <>
             <p className="mb-2 text-sm text-muted">
-              미리 만든 일정표·예약 확인서 PDF를 올리면 AI가 읽고 동선까지 짜드려요.
+              일정표나 예약 확인서 PDF에서 날짜와 장소를 읽어 일정을 만들어요.
             </p>
             <label className="card flex flex-col items-center gap-1 p-6 text-center text-sm text-muted">
               <Icon name="import" size={28} />
@@ -160,7 +160,7 @@ export default function AISheet({ onClose, onDone }: { onClose: () => void; onDo
         </div>
         {loading && (
           <div className="mt-3">
-            <Spinner label="동선을 짜는 중… (10~30초)" />
+            <Spinner label="장소와 이동 순서를 정리하는 중…" />
           </div>
         )}
       </div>

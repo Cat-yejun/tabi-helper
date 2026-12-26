@@ -14,6 +14,32 @@
   --safe: env(safe-area-inset-bottom, 0px);
 }
 
+* { box-sizing: border-box; }
+body { max-width: 34rem; margin: 0 auto; }
+main, section, article, fieldset { min-width: 0; }
+button, a, input, select, textarea, summary { touch-action: manipulation; }
+button, summary, select { min-height: 44px; }
+button { min-width: 44px; max-width: 100%; }
+input, textarea, select { min-height: max(46px, calc(1.5em + 1.25rem + 2px)); line-height: 1.5; }
+img { max-width: 100%; }
+.cover-seam { position: absolute; inset: 16px; border: 3px dashed #e3ae48; border-radius: 24px; pointer-events: none; }
+.tool-page { margin: 12px 10px 20px; border-radius: 12px; background: #fcf8ee; min-height: calc(100dvh - 110px); box-shadow: 2px 3px 0 #e9dfc8; }
+.page-header { border-bottom: 2px dashed #dccfb3; }
+.current-stop + .current-stop { margin-top: 32px; padding-top: 24px; border-top: 2px dashed #b7a67c; }
+.suggestion { display: block; min-height: 52px; padding: 14px 0; border-bottom: 1px dashed #b7a67c; color: #0b6b71; font-weight: 700; }
+/* Controls containing prices and counts remain ink on paper. */
+.chip { border: 0 !important; border-radius: 0 !important; background: transparent !important; color: #5b6070 !important; }
+button.chip[class*="bg-ink"], button.chip[class*="bg-transit"] { color: #24304a !important; font-weight: 800; text-decoration: underline; text-decoration-style: dashed; text-underline-offset: 7px; }
+.nav [aria-current] { border-top: 3px dashed #f9cf6b; font-weight: 900; }
+.nav a { min-width: 0; border-top: 3px solid transparent; }
+.pg { line-height: 1.6; }
+.pg .text-center { text-align: left; }
+@media (max-width: 400px) {
+  .pg { padding-left: 16px; padding-right: 16px; }
+  .cover { padding: 38px 28px; }
+  .facts { grid-template-columns: repeat(auto-fit, minmax(5em, 1fr)); }
+}
+
 html,
 body {
   background: #22395c url(/embroidery/linen-navy.webp) 0 0 / 300px;
@@ -39,20 +65,20 @@ button {
 /* ---------- 버튼과 입력 ---------- */
 @layer components {
   .btn {
-    @apply inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-[11px] px-4 py-2 text-center font-bold transition active:scale-[0.98] disabled:opacity-40;
+    @apply inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-sm px-4 py-2 text-center font-bold transition active:scale-[0.98] disabled:opacity-40;
   }
   .btn-primary {
-    @apply btn bg-navy text-white;
-    outline: 1.5px dashed #ffffff99;
-    outline-offset: -6px;
+    @apply btn text-white;
+    border: 10px solid transparent;
+    border-image: url(/embroidery/btn-navy.webp) 72 100 72 100 fill stretch;
   }
   .btn-accent {
-    @apply btn bg-torii text-white;
-    outline: 1.5px dashed #ffffff99;
-    outline-offset: -6px;
+    @apply btn text-white;
+    border: 10px solid transparent;
+    border-image: url(/embroidery/btn-red.webp) 72 100 72 100 fill stretch;
   }
   .btn-ghost {
-    @apply btn border-2 border-dashed border-[#A08E62] bg-card text-ink;
+    @apply btn rounded-xl border border-[#A08E62] bg-[#F1E9D6] text-ink;
   }
   .btn-primary:focus-visible,
   .btn-accent:focus-visible {
@@ -63,16 +89,16 @@ button {
     @apply inline-flex min-h-[44px] items-center gap-1 font-bold text-transit disabled:opacity-40;
   }
   .card {
-    @apply rounded-2xl border border-line bg-card;
+    @apply border-b border-line bg-transparent;
   }
   .field {
     @apply w-full min-w-0 rounded-xl border border-[#B7A67C] bg-white px-3 py-2.5 text-base text-ink outline-none focus:border-transit disabled:opacity-50;
   }
   .chip {
-    @apply inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium;
+    @apply inline-flex items-center bg-transparent px-1 py-1 text-sm font-medium;
   }
   button.chip {
-    @apply min-h-[36px] px-3;
+    @apply min-h-[44px] px-2;
   }
 }
 
@@ -84,8 +110,8 @@ button {
   width: 100%;
   min-height: 62px;
   border: solid transparent;
-  border-width: 24px 26px 30px;
-  border-image: url(/embroidery/btn-red.webp) 95 100 120 100 fill stretch;
+  border-width: 18px 25px;
+  border-image: url(/embroidery/btn-red.webp) 72 100 72 100 fill stretch;
   color: #fff;
   font-size: 18px;
   font-weight: 800;
@@ -108,15 +134,15 @@ button {
   max-width: 28rem;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: safe center;
+  align-items: flex-start;
+  justify-content: flex-start;
   overflow-y: auto;
-  padding: 40px;
-  text-align: center;
+  padding: 50px 32px 42px;
+  text-align: left;
   color: #f7e3b0;
   background: #22395c url(/embroidery/linen-navy.webp) 0 0 / 300px;
 }
-.cover > :not(svg) {
+.cover > :not(.cover-seam) {
   position: relative;
 }
 .cover-opening {
@@ -130,22 +156,22 @@ button {
   margin-left: 0.34em;
   color: #f3cf7e;
 }
-.cover-en {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.42em;
-  margin-left: 0.42em;
-  color: #f7e3b0;
+.cover-art {
+  flex: 1;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  padding: 28px 12px;
 }
+
 
 /* ---------- 펼친 여권 ---------- */
 .passport {
   position: relative;
   padding: 12px 12px 18px 10px;
 }
-.passport.has-tabs {
-  padding-right: 36px;
-}
+
 .sheet {
   display: flex;
   flex-direction: column;
@@ -167,7 +193,7 @@ button {
   inset: 0;
   border-radius: inherit;
   background: var(--tone);
-  opacity: 0.3;
+  opacity: 0.12;
   mask: url(/embroidery/paper-rosette.svg) 115% 40px / 300px no-repeat, url(/embroidery/paper-waves.svg) 0 0 / 344px 248px;
   pointer-events: none;
 }
@@ -180,7 +206,7 @@ button {
   position: absolute !important;
   inset: auto 0 0;
   height: 34px;
-  background: linear-gradient(#0000, #6b563024);
+  border-bottom: 1px solid #d6c6a5;
   pointer-events: none;
 }
 .pg-bottom {
@@ -188,9 +214,11 @@ button {
   border-radius: 0 0 14px 14px;
   padding-top: 28px;
   padding-bottom: 38px;
-  background: linear-gradient(#6b56303d, #0000 40px);
+
 }
 .fold {
+  border-top: 4px dashed #b93325;
+  margin-top: 12px;
   position: absolute;
   left: 0;
   top: -13px;
@@ -208,16 +236,12 @@ button {
   color: #7a6b4b;
 }
 .page-title {
-  font-size: 23px;
+  font-size: 27px;
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.3;
 }
-.cap {
-  font-size: 13px;
-  font-weight: 700;
-  color: #0b6b71;
-}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(5.2em, 1fr));
@@ -236,19 +260,9 @@ button {
   grid-column: 1 / -1;
 }
 .patch {
-  filter: drop-shadow(0 2px 2px #0003);
+  object-fit: contain;
 }
-.mrz {
-  margin: 14px -18px -28px;
-  padding: 9px 18px 24px;
-  overflow: hidden;
-  border-top: 1px solid #dccfb3;
-  background: #fffdf7d9;
-  color: #3a4358;
-  font: 13px/1.55 ui-monospace, Menlo, monospace;
-  letter-spacing: 0.035em;
-  white-space: pre;
-}
+
 .memo {
   font-family: Dahaeng, var(--font-noto), sans-serif;
   font-size: 23px;
@@ -277,69 +291,12 @@ button {
   border-top: 2px dashed #dccfb3;
 }
 
-/* ---------- 천 색인 ---------- */
-.idx {
-  position: absolute;
-  top: 0;
-  right: 2px;
-  bottom: 0;
-  z-index: 5;
-  pointer-events: none;
-}
-.idx-list {
-  position: sticky;
-  top: 44px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 44px;
-  max-height: calc(100dvh - var(--nav) - var(--safe) - 70px);
-  overflow-y: auto;
-  scrollbar-width: none;
-  pointer-events: auto;
-}
-.idx-tab {
-  display: flex;
-  flex: none;
-  align-items: center;
-  width: 52px;
-  height: 68px;
-}
-.idx-face {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 62px;
-  border: 13px solid transparent;
-  border-image: url(/embroidery/tab-red.webp) 44 fill stretch;
-  padding-left: 14px;
-  clip-path: inset(0 0 0 17px); /* 종이 뒤로 들어간 부분 */
-  color: #fff;
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 0;
-  letter-spacing: -0.05em;
-  white-space: nowrap;
-  text-shadow: 0 1px 1px #0005;
-}
-.idx-gold {
-  border-image-source: url(/embroidery/tab-gold.webp);
-  color: #3a2600;
-  text-shadow: none;
-}
-.idx-teal {
-  border-image-source: url(/embroidery/tab-teal.webp);
-}
-.idx-navy {
-  border-image-source: url(/embroidery/tab-navy.webp);
-}
-.idx-tab[aria-current] .idx-face {
-  height: 68px;
-  padding-left: 0;
-  clip-path: none;
-  font-size: 20px;
-}
+/* 날짜 색인은 종이 위의 숫자와 박음질 밑줄로 표시한다. */
+.idx { padding: 2px 6px 12px; }
+.idx-list { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.idx-tab { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 48px; color: #f5e6c4; }
+.idx-face { font-size: 21px; line-height: 1.4; }
+.idx-tab[aria-current] .idx-face { color: #ffcf70; font-size: 28px; font-weight: 800; border-bottom: 3px dashed #ffcf70; }
 
 /* ---------- 도장 ---------- */
 .stamp {
@@ -371,9 +328,6 @@ button {
 }
 
 /* ---------- 하단 탭과 띠 ---------- */
-.linen {
-  background: #22395c url(/embroidery/linen-navy.webp) 0 0 / 300px;
-}
 /* 흐름 안에 두어 글자를 키워 높아져도 내용을 가리지 않는다 */
 .nav {
   position: sticky;

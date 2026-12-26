@@ -63,7 +63,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const msg = String(e.message || "");
       if (msg.includes("already registered")) setErr("이미 있는 아이디예요. 로그인해 주세요.");
       else if (msg.includes("Invalid login")) setErr("아이디 또는 비밀번호가 틀렸어요.");
-      else setErr(msg || "오류가 발생했어요.");
+      else setErr(msg || "로그인하지 못했어요. 아이디와 연결 상태를 확인해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -72,7 +72,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <span className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-gold border-t-transparent" />
+        <p className="text-paper" role="status">저장된 로그인을 확인하는 중…</p>
       </div>
     );
   }
@@ -92,11 +92,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     <div className="relative flex min-h-dvh flex-col items-center justify-center px-9 py-10">
       <CoverSeam />
       <div className="relative w-full max-w-sm">
-        <div className="mb-6 text-center">
+        <div className="mb-6">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={EMBLEM} alt="" className="mx-auto w-28" />
+          <img src={EMBLEM} alt="" className="w-24" />
           <h1 className="cover-title mt-3 text-3xl">여행권</h1>
-          <p className="cover-en">TABI PASS</p>
         </div>
 
         <div className="rounded-2xl bg-paper p-5">
@@ -139,9 +138,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
           {err && <p className="mt-2 text-sm text-torii">{err}</p>}
           <button className="stitch mt-4" onClick={submit} disabled={busy || !username.trim() || !password}>
-            <span>{busy ? "처리 중…" : mode === "signup" ? "가입하고 시작하기" : "로그인"}</span>
+            <span>{busy ? (mode === "signup" ? "아이디 만드는 중…" : "로그인 중…") : mode === "signup" ? "가입하고 일정 열기" : "로그인"}</span>
           </button>
-          <p className="mt-3 text-center text-xs text-muted">
+          <p className="mt-4 text-sm text-muted">
             이메일 없이 아이디만으로 가입돼요. 비밀번호를 잊으면 복구할 수 없으니 잘 기억해 주세요.
           </p>
         </div>

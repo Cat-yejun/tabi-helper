@@ -6,6 +6,7 @@ import { fileToResizedDataUrl, dataUrlToFile } from "@/lib/image";
 import type { Itinerary, ItineraryItem, Expense, JournalEntry } from "@/lib/types";
 import { apiPost } from "@/lib/api";
 import { formatMoney, formatTotal } from "@/lib/money";
+import { formatMonthDay } from "@/lib/date";
 import { Spinner } from "@/components/ui";
 import Icon from "@/components/Icon";
 import NoTrip from "@/components/NoTrip";
@@ -30,14 +31,20 @@ export default function JournalPage() {
         ) : mode === "diary" ? (
           <AIDiary key={trip.id} trip={trip} onBack={() => setMode("menu")} />
         ) : (
-          <div className="space-y-3">
-            <button className="btn-ghost w-full flex-col !gap-0" onClick={() => setMode("photo")}>
-              <span><Icon name="photo" /> 포토 타임라인</span>
-              <span className="text-sm font-normal text-muted">사진과 글을 자유롭게 추가하는 기록지</span>
+          <div className="stitched">
+            <button className="flex w-full items-center gap-4 py-4 text-left" onClick={() => setMode("photo")}>
+              <Icon name="photo" size={40} />
+              <span>
+                <span className="block font-bold">날짜별 사진</span>
+                <span className="block text-sm text-muted">일정에 있는 장소를 불러와 사진과 메모를 붙여요.</span>
+              </span>
             </button>
-            <button className="btn-ghost w-full flex-col !gap-0" onClick={() => setMode("diary")}>
-              <span><Icon name="pencil" /> AI 감성 일기</span>
-              <span className="text-sm font-normal text-muted">일정과 가계부로 하루를 일기처럼</span>
+            <button className="flex w-full items-center gap-4 py-4 text-left" onClick={() => setMode("diary")}>
+              <Icon name="pencil" size={40} />
+              <span>
+                <span className="block font-bold">일기 초안</span>
+                <span className="block text-sm text-muted">다녀온 순서와 영수증을 읽고 AI가 하루치씩 써요.</span>
+              </span>
             </button>
           </div>
         )
@@ -46,7 +53,7 @@ export default function JournalPage() {
   );
 }
 
-/* ============== 포토 타임라인 (자유 추가/삭제, 저장됨) ============== */
+/* ============== 날짜별 사진 (자유 추가/삭제, 저장됨) ============== */
 function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,7 +118,7 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
       }
       await patch(e.id, { photo_url: url, caption });
     } catch (err: any) {
-      alert("사진 업로드 실패: " + err.message);
+      alert("기록에 사진을 올리지 못했어요: " + err.message);
     } finally {
       setBusyId(null);
     }
@@ -139,14 +146,14 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <button className="text-sm text-muted" onClick={onBack}>← 뒤로</button>
-        <h2 className="font-bold">포토 타임라인</h2>
+        <button className="text-left text-sm font-bold text-transit" onClick={onBack}>뒤로</button>
+        <h2 className="font-bold">날짜별 사진</h2>
         <span className="w-8" />
       </div>
 
       {entries.length === 0 ? (
         <div className="card p-6 text-center text-sm text-muted">
-          <p className="mb-4">사진과 글로 여행을 기록해보세요.</p>
+          <p className="mb-4">아직 사진 기록이 없어요. 일정의 장소를 가져오거나 빈 기록을 추가해 주세요.</p>
           <button className="btn-primary mb-2 w-full" onClick={seedFromItinerary}>일정 장소로 시작하기</button>
           <button className="btn-ghost w-full" onClick={addBlank}>빈 기록 추가</button>
         </div>
@@ -207,24 +214,23 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
           </div>
 
           <div className="mt-3 flex gap-2">
-            <button className="btn-ghost flex-1 text-sm" onClick={addBlank}>+ 기록 추가</button>
+            <button className="btn-ghost flex-1 text-sm" onClick={addBlank}>빈 기록 추가</button>
           </div>
 
           {withContent.length > 0 && (
             <>
               <p className="mt-5 mb-2 text-sm font-medium text-ink">내보내기 미리보기</p>
               <div id="journal-capture" className="rounded-2xl bg-paper p-4">
-                <div className="mb-4 text-center">
-                  <p className="text-2xl font-extrabold text-ink">旅</p>
+                <div className="mb-4">
                   <h1 className="text-lg font-extrabold text-ink">{trip.title}</h1>
-                  {trip.start_date && <p className="text-xs text-muted">{trip.start_date} ~ {trip.end_date || trip.start_date}</p>}
+                  {trip.start_date && <p className="text-xs text-muted">{formatMonthDay(trip.start_date)}부터 {formatMonthDay(trip.end_date || trip.start_date)}까지</p>}
                 </div>
                 <div className="space-y-4">
                   {withContent.map((e) => (
                     <div key={e.id} className="relative border-l-2 border-torii/30 pl-4">
                       <span className="absolute -left-[7px] top-1 h-3 w-3 rounded-full bg-torii" />
                       <p className="text-xs font-medium text-torii">
-                        {e.entry_date}{e.entry_time ? ` · ${e.entry_time}` : ""}
+                        {formatMonthDay(e.entry_date)}{e.entry_time ? ` ${e.entry_time}` : ""}
                       </p>
                       {e.place && <p className="text-sm font-bold text-ink">{e.place}</p>}
                       {e.photo_url && (
@@ -235,7 +241,6 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
                     </div>
                   ))}
                 </div>
-                <p className="mt-5 text-center text-xs text-muted">旅 Tabi 로 기록한 여행</p>
               </div>
               <button className="btn-primary mt-3 w-full" onClick={saveImage}>이미지로 저장</button>
             </>
@@ -246,7 +251,7 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
   );
 }
 
-/* ============== AI 감성 일기 ============== */
+/* ============== 일기 초안 ============== */
 function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
@@ -284,7 +289,7 @@ function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
       const result = await apiPost<{ entries: { date: string; title: string; diary: string }[] }>("/api/diary", { title: trip.title, days });
       setEntries(result.entries);
     } catch (e: any) {
-      setErr("일기 생성 실패: " + e.message);
+      setErr("일정과 지출로 일기를 만들지 못했어요: " + e.message);
     } finally {
       setLoading(false);
     }
@@ -309,14 +314,14 @@ function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <button className="text-sm text-muted" onClick={onBack}>← 뒤로</button>
-        <h2 className="font-bold">AI 감성 일기</h2>
+        <button className="text-left text-sm font-bold text-transit" onClick={onBack}>뒤로</button>
+        <h2 className="font-bold">일기 초안</h2>
         <span className="w-8" />
       </div>
 
       {!entries ? (
         <div className="card p-6 text-center">
-                    <p className="mt-2 mb-4 text-sm text-muted">일정과 가계부(영수증 시간 포함)를 바탕으로 하루하루를 감성 일기로 써드려요.</p>
+          <p className="mb-4 mt-2 text-sm text-muted">일정의 장소와 영수증 시간을 바탕으로 날짜별 일기를 만들어요.</p>
           {err && <p className="mb-2 text-sm text-torii">{err}</p>}
           <button className="btn-primary w-full" onClick={generate} disabled={loading}>
             {loading ? "일기 쓰는 중…" : "여행 일기 만들기"}
@@ -325,23 +330,21 @@ function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
       ) : (
         <>
           <div id="diary-capture" className="rounded-2xl bg-paper p-4">
-            <div className="mb-4 text-center">
-              <p className="text-3xl font-extrabold text-ink">旅</p>
-              <h1 className="mt-1 text-xl font-extrabold text-ink">{trip.title}</h1>
-              {trip.start_date && <p className="text-xs text-muted">{trip.start_date} ~ {trip.end_date || trip.start_date}</p>}
+            <div className="mb-4">
+              <h1 className="text-xl font-extrabold text-ink">{trip.title}</h1>
+              {trip.start_date && <p className="text-xs text-muted">{formatMonthDay(trip.start_date)}부터 {formatMonthDay(trip.end_date || trip.start_date)}까지</p>}
               {expenses.length > 0 && <p className="mt-1 text-xs text-torii">총 지출 {formatTotal(expenses)}</p>}
             </div>
             <div className="space-y-4">
               {entries.map((d, i) => (
                 <div key={i} className="relative border-l-2 border-torii/30 pl-4">
                   <span className="absolute -left-[7px] top-1 h-3 w-3 rounded-full bg-torii" />
-                  <p className="text-xs font-medium text-torii">{d.date}</p>
+                  <p className="text-sm font-medium text-torii">{formatMonthDay(d.date)}</p>
                   <p className="font-bold text-ink">{d.title}</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink/80">{d.diary}</p>
                 </div>
               ))}
             </div>
-            <p className="mt-5 text-center text-xs text-muted">旅 Tabi 로 기록한 여행</p>
           </div>
           <div className="mt-3 space-y-2">
             <button className="btn-primary w-full" onClick={saveImage}>이미지로 저장</button>

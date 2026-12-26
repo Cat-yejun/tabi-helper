@@ -46,7 +46,7 @@ export default function TransitConnector({ from, to }: { from: ItineraryItem; to
       }
     } catch (e: any) {
       console.error(e);
-      setErr("경로 확인 중 오류가 발생했어요");
+      setErr("도보 경로를 불러오지 못했어요. 다시 눌러 주세요.");
     } finally {
       setLoading(false);
     }
@@ -60,9 +60,9 @@ export default function TransitConnector({ from, to }: { from: ItineraryItem; to
   return (
     <div>
       <button onClick={toggle} aria-expanded={open} className="link w-full text-left text-sm">
-        <span className="flex-1">다음 장소까지 이동 방법</span>
+        <span className="flex-1">{to.place}까지 이동</span>
         {info?.duration && <span className="text-xs">도보 {info.duration}</span>}
-        <span className="text-transit/60">{open ? "▴" : "▾"}</span>
+        <span className="text-sm text-transit">{open ? "접기" : "보기"}</span>
       </button>
       {open && (
         <div className="pb-2 text-sm">

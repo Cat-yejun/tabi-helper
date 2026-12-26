@@ -5,7 +5,7 @@ import type { ItineraryItem } from "@/lib/types";
 const INKS = ["#BE3527", "#2B4C8C", "#1C7A72", "#6B4A8C"];
 const SHAPES = [
   <><circle cx="50" cy="50" r="45" /><circle cx="50" cy="50" r="38" strokeWidth="1.300" /></>,
-  <><rect x="5" y="19" width="90" height="62" rx="6" /><rect x="10.500" y="24.500" width="79" height="51" rx="3" strokeWidth="1.300" /></>,
+  <><ellipse cx="50" cy="50" rx="40" ry="46" /><ellipse cx="50" cy="50" rx="34" ry="40" strokeWidth="1.300" /></>,
   <><ellipse cx="50" cy="50" rx="46" ry="33" /><ellipse cx="50" cy="50" rx="40" ry="27" strokeWidth="1.300" /></>,
   <><path d="M27 10H73L96 50 73 90H27L4 50z" /><path d="M31 17H69L88 50 69 83H31L12 50z" strokeWidth="1.300" /></>,
 ];

@@ -20,7 +20,7 @@ function Stamps({ items }: { items: ItineraryItem[] }) {
 export default function StampsPage() {
   const { trip, data } = useTrip();
   if (!trip) return <NoTrip title="도장 모음" />;
-  const visited = data.items.filter((x) => x.visited_at).sort((a, b) => a.visited_at!.localeCompare(b.visited_at!));
+  const visited = data.items.filter((x) => x.visited_at && x.category !== "이동").sort((a, b) => a.visited_at!.localeCompare(b.visited_at!));
   return (
     <Passport
       tone={3}
@@ -28,7 +28,6 @@ export default function StampsPage() {
       tabs={<DayTabs days={tripDays(trip, data.items)} current={null} />}
       top={
         <>
-          <p className="cap">다녀온 곳</p>
           <PageTitle title={`도장 ${visited.length}개`} />
           <Stamps items={visited.slice(0, ON_TOP)} />
         </>
@@ -37,7 +36,7 @@ export default function StampsPage() {
         visited.length > ON_TOP ? (
           <Stamps items={visited.slice(ON_TOP)} />
         ) : (
-          <p className="memo pt-2">{visited.length ? "다음 도장은 어디서 찍을까요" : "첫 도장을 기다리고 있어요"}</p>
+          <p className="memo pt-2">{visited.length ? "일정에서 다녀온 곳에 도장을 찍으면 이곳에 모여요." : "아직 다녀온 곳이 없어요. 일정에서 도장을 찍어 주세요."}</p>
         )
       }
     />

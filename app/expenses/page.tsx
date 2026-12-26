@@ -1,4 +1,5 @@
 "use client";
+import ItemArt from "@/components/ItemArt";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -6,7 +7,7 @@ import { supabase, uploadPhoto } from "@/lib/supabase";
 import { fileToResizedDataUrl, dataUrlToFile } from "@/lib/image";
 import { CATEGORIES, EXPENSE_SORTS, type Expense, type ExpenseItem, type ExpenseSortKey } from "@/lib/types";
 import { apiPost } from "@/lib/api";
-import { nowInTokyo } from "@/lib/date";
+import { nowInTokyo, formatMonthDay } from "@/lib/date";
 import { formatMoney, formatTotal } from "@/lib/money";
 import { Spinner, CategoryChip, Lightbox } from "@/components/ui";
 import Icon from "@/components/Icon";
@@ -70,7 +71,7 @@ function ExpensesInner() {
 
   async function assign(id: string, itinerary_id: string) {
     const { error } = await supabase.from("expenses").update({ itinerary_id }).eq("id", id);
-    if (error) alert("옮기지 못했어요: " + error.message);
+    if (error) alert("지출의 여행을 바꾸지 못했어요: " + error.message);
     await refresh();
   }
 
@@ -125,7 +126,7 @@ function ExpensesInner() {
         note: d.note || "",
       });
     } catch (err: any) {
-      alert("분석 실패: " + err.message + "\n직접 입력으로 전환합니다.");
+      alert("영수증의 항목과 금액을 읽지 못했어요: " + err.message + "\n금액을 직접 입력해 주세요.");
       setDraft(emptyDraft());
     } finally {
       setAnalyzing(false);
@@ -172,16 +173,16 @@ function ExpensesInner() {
       setPendingImage(null);
       await refresh();
     } catch (err: any) {
-      alert("저장 실패: " + err.message);
+      alert("지출 기록을 저장하지 못했어요: " + err.message);
     } finally {
       setLoading(false);
     }
   }
 
   async function remove(id: string) {
-    if (!confirm("이 기록을 삭제할까요?")) return;
+    if (!confirm("이 지출과 영수증 기록을 삭제할까요?")) return;
     const { error } = await supabase.from("expenses").delete().eq("id", id);
-    if (error) alert("삭제하지 못했어요: " + error.message);
+    if (error) alert("지출 기록을 삭제하지 못했어요: " + error.message);
     await refresh();
   }
 
@@ -222,7 +223,7 @@ function ExpensesInner() {
               {unassigned.map((x) => (
                 <li key={x.id} className="space-y-1 py-2 text-sm">
                   <p className="flex justify-between gap-2">
-                    <span className="min-w-0"><b>{x.store || "이름 없음"}</b> <span className="text-muted">{x.purchase_date}</span></span>
+                    <span className="min-w-0"><b>{x.store || "이름 없음"}</b> <span className="text-muted">{formatMonthDay(x.purchase_date)}</span></span>
                     <b className="shrink-0">{formatMoney(x.total || 0, x.currency)}</b>
                   </p>
                   <select className="field" value="" aria-label={`${x.store || "이름 없음"} 여행 고르기`} onChange={(ev) => assign(x.id, ev.target.value)}>
@@ -280,7 +281,8 @@ function ExpensesInner() {
 
         {list.length === 0 && !analyzing && !offline && (
           <div className="card p-8 text-center text-sm text-muted">
-            영수증을 찍으면 자동으로 항목·금액·시간이 정리돼요.
+            <ItemArt name="receipt" />
+            아직 지출 기록이 없어요. 영수증을 찍거나 금액을 직접 입력해 주세요.
           </div>
         )}
 
@@ -290,7 +292,7 @@ function ExpensesInner() {
               return (
                 <section key={day}>
                   <div className="mb-1.5 flex items-center justify-between px-1">
-                    <h2 className="font-bold text-ink">{day}</h2>
+                    <h2 className="font-bold text-ink">{formatMonthDay(day)}</h2>
                     <span className="font-bold text-torii">{formatTotal(rows)}</span>
                   </div>
                   <div className="space-y-2">
@@ -334,7 +336,7 @@ function ExpenseCard({
     <div className="card p-4">
       <div className="flex items-start gap-3">
         {e.image_url && (
-          <button onClick={() => onZoom(e.image_url!)} className="shrink-0">
+          <button onClick={() => onZoom(e.image_url!)} className="shrink-0" aria-label={`${e.store || "영수증"} 사진 확대`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={e.image_url} alt="" className="h-14 w-14 rounded-lg object-cover" />
           </button>
@@ -344,10 +346,10 @@ function ExpenseCard({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <CategoryChip value={e.category} />
-                <p className="truncate font-medium text-ink">{e.store || "이름 없음"}</p>
+                <p className="break-words font-medium text-ink">{e.store || "이름 없음"}</p>
               </div>
               <p className="mt-0.5 text-xs text-muted">
-                {e.purchase_date}{e.purchase_time ? ` · ${e.purchase_time}` : ""}
+                {formatMonthDay(e.purchase_date)}{e.purchase_time ? ` ${e.purchase_time}` : ""}
               </p>
             </div>
             <p className="shrink-0 text-lg font-bold text-ink">
@@ -360,7 +362,7 @@ function ExpenseCard({
         <ul className="mt-2 space-y-0.5 text-sm text-muted">
           {e.items.slice(0, 4).map((it, i) => (
             <li key={i} className="flex justify-between">
-              <span className="truncate">{it.name}{it.qty && it.qty > 1 ? ` ×${it.qty}` : ""}</span>
+              <span className="break-words">{it.name}{it.qty && it.qty > 1 ? ` ×${it.qty}` : ""}</span>
               <span>{formatMoney(Number(it.price) || 0, e.currency)}</span>
             </li>
           ))}
@@ -431,14 +433,14 @@ function EditSheet({
           <div>
             <div className="mb-1 flex items-center justify-between text-sm">
               <span className="text-muted">품목</span>
-              <button className="text-transit" onClick={() => up({ items: [...draft.items, { name: "", price: 0, qty: 1 }] })}>+ 추가</button>
+              <button className="text-transit" onClick={() => up({ items: [...draft.items, { name: "", price: 0, qty: 1 }] })}>품목 추가</button>
             </div>
             <div className="space-y-2">
               {draft.items.map((it, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <input className="field flex-1" placeholder="품목" value={it.name} onChange={(e) => upItem(i, { name: e.target.value })} />
                   <input className="field w-24" type="number" placeholder="가격" value={it.price} onChange={(e) => upItem(i, { price: Number(e.target.value) })} />
-                  <button className="px-1 text-torii" onClick={() => up({ items: draft.items.filter((_, j) => j !== i) })}>✕</button>
+                  <button className="min-h-[44px] min-w-[44px] text-torii" aria-label={`${it.name || "영수증 항목"} 삭제`} onClick={() => up({ items: draft.items.filter((_, j) => j !== i) })}><Icon name="close" /></button>
                 </div>
               ))}
             </div>

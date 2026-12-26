@@ -13,6 +13,9 @@ const file = (over: any = {}, item: any = {}) =>
 const errors = (text: string) => checkTripFile(text).errors.map((e) => e.split(":")[0]);
 
 test("올바른 파일", () => assert.deepEqual(errors(file()), []));
+test("준비 목록의 마감일은 없어도 된다", () => {
+  assert.deepEqual(errors(file({ checklist: [{ title: "영업시간 확인" }, { title: "충전기 챙기기", due_date: null }] })), []);
+});
 test("JSON 이 아니면 알려준다", () => assert.match(checkTripFile("{oops").errors[0], /JSON/));
 test("문제가 있는 위치를 모두 알려준다", () => {
   assert.deepEqual(

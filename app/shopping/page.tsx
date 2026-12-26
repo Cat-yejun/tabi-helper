@@ -1,9 +1,11 @@
 "use client";
+import ItemArt from "@/components/ItemArt";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { type ShoppingItem, SHOPPING_CATEGORIES } from "@/lib/types";
 import { Spinner } from "@/components/ui";
+import Icon from "@/components/Icon";
 import NoTrip from "@/components/NoTrip";
 import Passport, { PageTitle } from "@/components/Passport";
 import { useTrip } from "@/components/TripProvider";
@@ -41,7 +43,7 @@ export default function ShoppingPage() {
 
   async function moveHere(ids: string[]) {
     const { error } = await supabase.from("shopping_items").update({ itinerary_id: tripId }).in("id", ids);
-    if (error) alert("옮기지 못했어요: " + error.message);
+    if (error) alert("물건을 이 여행으로 옮기지 못했어요: " + error.message);
     await load();
   }
 
@@ -56,7 +58,7 @@ export default function ShoppingPage() {
       .single();
     if (error) {
       setName(n);
-      return alert("추가하지 못했어요: " + error.message);
+      return alert("쇼핑 목록에 물건을 추가하지 못했어요: " + error.message);
     }
     setItems((arr) => [...arr, data as ShoppingItem]);
   }
@@ -80,7 +82,7 @@ export default function ShoppingPage() {
   async function clearChecked() {
     const ids = items.filter((x) => x.checked).map((x) => x.id);
     if (!ids.length) return;
-    if (!confirm("체크된(구매 완료) 항목을 모두 지울까요?")) return;
+    if (!confirm("구매 완료한 물건을 목록에서 모두 지울까요?")) return;
     setItems((arr) => arr.filter((x) => !x.checked));
     await supabase.from("shopping_items").delete().in("id", ids);
   }
@@ -155,7 +157,7 @@ export default function ShoppingPage() {
           <div className="flex items-center gap-2">
             <input
               className="field flex-1"
-              placeholder="살 것을 입력하세요"
+              placeholder="살 물건 이름"
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && add()}
@@ -202,10 +204,11 @@ export default function ShoppingPage() {
         )}
 
         {loading ? (
-          <Spinner label="불러오는 중…" />
+          <Spinner label="살 물건을 불러오는 중…" />
         ) : items.length === 0 ? !offline && (
           <div className="card p-8 text-center text-sm text-muted">
-            여행 중 살 것을 미리 적어두세요. 가격·개수를 넣으면 총액이 자동 계산돼요.
+            <ItemArt name="shopping" />
+            아직 살 물건이 없어요. 물건 이름을 적고 추가해 주세요.
           </div>
         ) : (
           <div className="space-y-4">
@@ -257,7 +260,7 @@ function Row({
             it.checked ? "border-transit bg-transit text-white" : "border-line bg-white"
           }`}
         >
-          {it.checked && "✓"}
+          {it.checked && <Icon name="done" />}
         </button>
         <button className="min-w-0 flex-1 text-left" onClick={onEdit}>
           <span className={`text-sm ${it.checked ? "text-muted line-through" : "text-ink"}`}>{it.name}</span>
@@ -282,10 +285,10 @@ function Row({
           />
         </div>
         <span className="text-muted">개수</span>
-        <div className="flex items-center rounded-lg border border-line bg-white">
-          <button className="min-h-[40px] min-w-[40px] text-muted" onClick={() => onPatch(it.id, { qty: Math.max(1, (it.qty || 1) - 1) })}>−</button>
-          <span className="w-6 text-center">{it.qty || 1}</span>
-          <button className="min-h-[40px] min-w-[40px] text-muted" onClick={() => onPatch(it.id, { qty: (it.qty || 1) + 1 })}>+</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="link text-sm" aria-label={`${it.name} 개수 줄이기`} onClick={() => onPatch(it.id, { qty: Math.max(1, (it.qty || 1) - 1) })}>줄이기</button>
+          <span className="text-lg font-bold">{it.qty || 1}</span>
+          <button className="link text-sm" aria-label={`${it.name} 개수 늘리기`} onClick={() => onPatch(it.id, { qty: (it.qty || 1) + 1 })}>늘리기</button>
         </div>
         <button className="ml-auto text-torii" onClick={() => onRemove(it.id)}>삭제</button>
       </div>

@@ -2,7 +2,6 @@
 
 import { useRef } from "react";
 import Link from "next/link";
-import { TAB_COLORS } from "@/lib/embroidery";
 import { useTrip } from "@/components/TripProvider";
 import { formatDay } from "@/lib/date";
 
@@ -42,13 +41,7 @@ export default function Passport({
       >
         <section className="pg pg-top">{top}</section>
         <section className="pg pg-bottom">
-          <svg className="fold" aria-hidden="true">
-            <g strokeDasharray="17 11" strokeLinecap="round">
-              <line x1="8" x2="98%" y1="14.500" y2="14.500" stroke="#8E2A1F" strokeOpacity=".35" strokeWidth="5" />
-              <line x1="8" x2="98%" y1="13" y2="13" stroke="#D24232" strokeWidth="4.200" />
-              <line x1="8" x2="98%" y1="12" y2="12" stroke="#F59A8A" strokeWidth="1.100" />
-            </g>
-          </svg>
+          <div className="fold" aria-hidden="true" />
           {lock ? (
             <fieldset disabled={offline} className="min-w-0">{bottom}</fieldset>
           ) : (
@@ -81,9 +74,9 @@ export function DayTabs({ days, current, onPick }: { days: string[]; current: st
   return (
     <div className="idx">
       <div className="idx-list">
-        {days.map((day, i) => {
+        {days.map((day) => {
           const face = (
-            <span className={`idx-face idx-${TAB_COLORS[i % TAB_COLORS.length]}`}>
+            <span className="idx-face">
               <span>{day === UNDATED ? "?" : Number(day.slice(8))}</span>
             </span>
           );

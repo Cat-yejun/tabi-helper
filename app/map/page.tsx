@@ -118,14 +118,14 @@ function MapInner() {
   // 실제 경로 계산 (명시적 값을 받아 자동/수동 모두 처리)
   async function runRoute(originVal: string, destVal: string, modeVal: Mode) {
     setErr("");
-    if (!destVal.trim()) return setErr("도착지를 입력하세요");
+    if (!destVal.trim()) return setErr("도착할 장소 이름을 적어 주세요.");
     setMode(modeVal);
 
     // 일본 대중교통은 구글이 외부 API(Directions)로 제공하지 않음 → 구글 지도 앱으로 안내
     if (modeVal === "TRANSIT") {
       setSteps([]);
       setSummary(null);
-      setErr("일본 대중교통은 구글 지도 앱에서 확인하세요. 아래 '구글 지도에서 대중교통 보기' 버튼을 눌러주세요.");
+      setErr("전철 경로는 아래 ‘구글 지도에서 대중교통 보기’로 확인해 주세요.");
       return;
     }
 
@@ -152,7 +152,7 @@ function MapInner() {
           OVER_QUERY_LIMIT: "API 호출 한도를 초과했어요. Google Cloud 콘솔에서 일일 할당량/결제 상태를 확인해주세요.",
           REQUEST_DENIED: "API 설정 문제예요. 결제 계정 연결과 키의 API 제한사항을 확인해주세요.",
           INVALID_REQUEST: "출발지/도착지 형식을 확인해주세요. (출발지가 비어있을 수 있어요)",
-          NOT_FOUND: "입력한 장소를 찾을 수 없어요. 더 구체적으로 입력해보세요.",
+          NOT_FOUND: "장소를 찾지 못했어요. 역 이름이나 주소를 함께 적어 주세요.",
         };
         setErr((messages[status] || "경로를 찾지 못했어요.") + ` [${status}]`);
         setSteps([]);
@@ -190,7 +190,7 @@ function MapInner() {
       );
     } catch (e: any) {
       console.error("Directions error:", e);
-      setErr("길찾기 중 오류가 발생했어요. 잠시 후 다시 시도해주세요.");
+      setErr("도보 경로를 불러오지 못했어요. 출발지와 도착지를 확인한 뒤 다시 눌러 주세요.");
       setSteps([]);
       setSummary(null);
     } finally {
@@ -199,8 +199,8 @@ function MapInner() {
   }
 
   return (
-    <>
-      <Header title="길찾기" subtitle="대중교통 · 도보 · 자동차" />
+    <div className="tool-page">
+      <Header title="길찾기" />
 
       <div ref={mapRef} className="h-56 w-full bg-line" />
 
@@ -302,7 +302,7 @@ function MapInner() {
                   {s.transit.headsign && <span className="text-xs text-muted">{s.transit.headsign} 방면</span>}
                 </div>
                 <p className="mt-1 text-sm text-ink">
-                  <b>{s.transit.from}</b> 승차 → <b>{s.transit.to}</b> 하차
+                  <b>{s.transit.from}</b> 승차 후 <b>{s.transit.to}</b> 하차
                   {s.transit.numStops ? ` (${s.transit.numStops}정거장)` : ""}
                 </p>
                 <p className="text-xs text-muted">
@@ -321,7 +321,7 @@ function MapInner() {
           </div>
         ))}
       </div>
-    </>
+    </div>
   );
 }
 

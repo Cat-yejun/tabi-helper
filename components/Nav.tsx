@@ -19,8 +19,8 @@ export default function Nav() {
   return (
     <nav className="nav" aria-label="주요 화면">
       {tabs.map((t) => (
-        <Link key={t.href} href={t.href} aria-current={t.href === current ? "page" : undefined}>
-          <Icon name={t.icon} size={25} />
+        <Link key={t.href} href={t.href} prefetch={false} aria-current={t.href === current ? "page" : undefined}>
+          <Icon name={t.icon} size={31} />
           {t.label}
         </Link>
       ))}

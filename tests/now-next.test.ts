@@ -49,6 +49,17 @@ test("시간 없는 일정은 시간 있는 일정 뒤", () => {
   assert.deepEqual(pick([item("free", D1, null), item("a", D1, "09:00", seen)], D1, "10:00"), ["next", "free"]);
 });
 test("모든 일정이 끝나면 after", () => assert.deepEqual(pick([item("a", D1, "09:00", seen)], D2, "10:00"), ["after", null]));
+test("같은 시작 시각의 가족별 일정은 함께 보여 준다", () => {
+  const items = [item("family", D1, "09:05", { end_time: "09:45" }), item("parents", D1, "09:05", { end_time: "09:45" }), item("next", D1, "10:00")];
+  const result = pickNowNext(items, D1, { date: D1, time: "09:10" });
+  assert.equal(result.kind, "now");
+  if (result.kind !== "now") throw new Error("Expected current stops");
+  assert.deepEqual(result.items.map((x) => x.id), ["family", "parents"]);
+  assert.equal(result.following?.id, "next");
+  const stamped = pickNowNext([{ ...items[0], ...seen }, items[1], items[2]], D1, { date: D1, time: "09:10" });
+  assert.equal(stamped.kind, "now");
+  if (stamped.kind === "now") assert.deepEqual(stamped.items.map((x) => x.id), ["parents"]);
+});
 test("일본 시각 08:30 은 UTC 로 전날이어도 당일", () => {
   assert.deepEqual(toTokyo(new Date("2030-01-01T23:30:00Z")), { date: D2, time: "08:30" });
   assert.deepEqual(toTokyo(new Date("2030-01-01T15:00:00Z")), { date: D2, time: "00:00" });
