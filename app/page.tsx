@@ -17,18 +17,7 @@ import { pickNowNext, type NowNext } from "@/lib/now-next";
 import { readLocal, writeLocal } from "@/lib/storage";
 import { hoursLabel, needsHoursCheck, placeQuery, swapAlternative, transitUrl } from "@/lib/trip-items";
 import { tripDays } from "@/lib/trips";
-import type { Itinerary, ItineraryItem } from "@/lib/types";
-
-const CITY_CODE: Record<string, string> = { 도쿄: "TOKYO", 삿포로: "SAPPORO", 오사카: "OSAKA", 교토: "KYOTO", 후쿠오카: "FUKUOKA", 오키나와: "OKINAWA" };
-
-// 여권 아래쪽 판독 줄 모양. 항공편 날짜, 공항, 시각만 쓰고 개인 정보는 넣지 않는다
-function mrz(trip: Itinerary): string {
-  const leg = (f?: { date?: string; time?: string; airport?: string }) =>
-    f?.date ? `${f.date.slice(2).replaceAll("-", "")}<${f.airport || ""}${(f.time || "").replace(":", "")}` : "";
-  const line = (s: string) => s.padEnd(44, "<");
-  const legs = [leg(trip.flights?.arrive), leg(trip.flights?.depart)].filter(Boolean).join("<<");
-  return `${line(`P<TABI<<${CITY_CODE[trip.city || ""] || "JAPAN"}<TRIP`)}\n${line(legs || (trip.start_date || "").slice(2).replaceAll("-", ""))}`;
-}
+import type { ItineraryItem } from "@/lib/types";
 
 const COVER_KEY = "tabi:cover";
 const FOLD_KEY = "tabi:fold";
@@ -74,18 +63,15 @@ export default function TodayPage() {
         no={2}
         tabs={days.length > 0 && <DayTabs days={days} current={now.date} />}
         top={
-          <>
-            <div className="flex items-center gap-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={patch.src} alt={patch.alt} className="patch w-[32%] max-w-[118px]" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xl font-extrabold leading-snug">{trip.title}</p>
-                {trip.lodging?.name && <p className="mt-1.5 text-sm">{trip.lodging.name}</p>}
-                <p className="mt-0.5 text-sm">{status}</p>
-              </div>
+          <div className="flex items-center gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={patch.src} alt={patch.alt} className="patch w-[32%] max-w-[118px]" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xl font-extrabold leading-snug">{trip.title}</p>
+              {trip.lodging?.name && <p className="mt-1.5 text-sm">{trip.lodging.name}</p>}
+              <p className="mt-0.5 text-sm">{status}</p>
             </div>
-            <div className="mrz" aria-hidden="true">{mrz(trip)}</div>
-          </>
+          </div>
         }
         bottom={
           <>

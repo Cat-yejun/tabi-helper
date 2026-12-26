@@ -16,3 +16,6 @@ export function patchFor(dayIndex: number, city?: string | null) {
   const set = /도쿄|東京|tokyo/i.test(city || "") ? TOKYO : ANYWHERE;
   return set[Math.max(0, dayIndex) % set.length];
 }
+
+// 천 책갈피 색 (globals.css 의 .idx-*). 다섯째 날부터 반복한다
+export const TAB_COLORS = ["red", "gold", "teal", "navy"] as const;

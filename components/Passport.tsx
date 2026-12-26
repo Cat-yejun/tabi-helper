@@ -5,6 +5,7 @@ import Link from "next/link";
 import Fold from "@/components/Fold";
 import { useTrip } from "@/components/TripProvider";
 import { formatDay } from "@/lib/date";
+import { TAB_COLORS } from "@/lib/embroidery";
 
 const TONES = ["#EBB49C", "#9CC3CF", "#A9CBB4", "#DDA9C0"];
 
@@ -70,13 +71,17 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
 export const UNDATED = "미정";
 const dayLabel = (day: string) => (day === UNDATED ? "날짜 미정" : formatDay(day));
 
-// 오른쪽 천 색인. onPick 이 없으면 일정 화면의 그 날짜로 이동한다
+// 오른쪽 천 책갈피. onPick 이 없으면 일정 화면의 그 날짜로 이동한다
 export function DayTabs({ days, current, onPick }: { days: string[]; current: string | null; onPick?: (day: string) => void }) {
   return (
     <div className="idx">
       <div className="idx-list">
-        {days.map((day) => {
-          const face = <span>{day === UNDATED ? "?" : Number(day.slice(8))}</span>;
+        {days.map((day, i) => {
+          const face = (
+            <span className={`idx-face idx-${TAB_COLORS[i % TAB_COLORS.length]}`}>
+              {day === UNDATED ? "?" : <><span>{Number(day.slice(8))}</span><small>일</small></>}
+            </span>
+          );
           const selected = day === current;
           return onPick ? (
             <button key={day} className="idx-tab" aria-label={dayLabel(day)} aria-current={selected ? "date" : undefined} onClick={() => onPick(day)}>

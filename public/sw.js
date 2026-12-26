@@ -8,6 +8,7 @@ const PAGES = [
 const ART = [
   "linen-navy.webp", "btn-red.webp", "btn-navy.webp",
   "patch-record.webp", "patch-tower.webp", "patch-coffee.webp", "patch-station.webp", "cover-emblem.webp",
+  "tab-red.webp", "tab-gold.webp", "tab-teal.webp", "tab-navy.webp",
   "paper-waves.svg", "paper-rosette.svg",
   ..."today plan receipt translate more stamp check bag journal map chat people import user camera photo video mic pin pencil train walk close done".split(" ").map((name) => `icon-${name}.webp`),
   "item-suitcase.webp", "item-receipt.webp", "item-shopping.webp",
