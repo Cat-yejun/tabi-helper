@@ -28,6 +28,7 @@ export type ShoppingItem = {
   price: number;
   qty: number;
   category: string;
+  itinerary_id?: string | null;
 };
 
 export const SHOPPING_CATEGORIES = ["식품", "기념품", "화장품", "약", "패션", "기타"] as const;
@@ -47,11 +48,46 @@ export type JournalEntry = {
 
 export type Itinerary = {
   id: string;
+  user_id?: string;
   created_at?: string;
   title: string;
   start_date: string | null;
   end_date: string | null;
   share_code?: string | null;
+  city?: string | null;
+  lodging?: { name?: string; map_query?: string } | null;
+  flights?: { arrive?: Flight; depart?: Flight } | null;
+  jpy_krw_rate?: number | null;
+  import_key?: string | null;
+};
+
+type Flight = { date?: string; time?: string; airport?: string };
+
+export type BookingStatus = "none" | "needed" | "booked" | "walk_in";
+export type Link = { label: string; url: string };
+
+// 가져온 파일에는 name~note 만 있고, 나머지는 원래 장소와 맞바꿀 때 채워진다
+export type Alternative = {
+  name: string;
+  map_query?: string | null;
+  price_text?: string | null;
+  note?: string | null;
+  links?: Link[];
+  booking_status?: BookingStatus;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+};
+
+export type ChecklistItem = {
+  id: string;
+  itinerary_id: string;
+  title: string;
+  note: string | null;
+  url: string | null;
+  due_date: string | null;
+  done: boolean;
+  sort_order: number;
 };
 
 export type ItineraryItem = {
@@ -68,6 +104,17 @@ export type ItineraryItem = {
   sort_order: number;
   photo_url?: string | null;
   memo?: string | null;
+  transit_cache?: { duration?: string; distance?: string } | null;
+  end_time: string | null;
+  map_query: string | null;
+  booking_status: BookingStatus;
+  hours_checked: boolean;
+  price_text: string | null;
+  is_optional: boolean;
+  people_note: string | null;
+  links: Link[];
+  alternatives: Alternative[];
+  visited_at: string | null;
 };
 
 export type ChatMessage = {

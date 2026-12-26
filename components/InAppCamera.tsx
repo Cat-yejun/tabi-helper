@@ -92,11 +92,11 @@ export default function InAppCamera({
           취소
         </button>
         <span className="absolute left-4 top-4 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white">
-          📷 사진 촬영
+          사진 촬영
         </span>
         {zoomRange && (
           <div className="absolute inset-x-8 bottom-4 flex items-center gap-2 rounded-full bg-black/50 px-4 py-2">
-            <span className="text-xs text-white">🔍</span>
+            <span className="text-xs text-white">확대</span>
             <input
               type="range"
               min={zoomRange.min}
@@ -117,6 +117,7 @@ export default function InAppCamera({
       <div className="flex items-center justify-center bg-black py-6">
         <button
           onClick={shoot}
+          aria-label="찍기"
           disabled={!ready}
           className="h-16 w-16 rounded-full border-4 border-white bg-white/20 disabled:opacity-30"
         />

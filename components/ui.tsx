@@ -1,5 +1,6 @@
 "use client";
 
+// 지도와 번역처럼 화면을 넓게 쓰는 곳의 얇은 리넨 띠
 export function Header({
   title,
   subtitle,
@@ -10,13 +11,13 @@ export function Header({
   right?: React.ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur">
-      <div className="flex items-end justify-between">
+    <header className="linen sticky top-0 z-30 px-4 py-3 text-white">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-round text-xl font-extrabold tracking-tight text-ink">
+          <h1 className="text-xl font-extrabold tracking-tight">
             {title}
           </h1>
-          {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
+          {subtitle && <p className="text-xs text-[#DCE4F0]">{subtitle}</p>}
         </div>
         {right}
       </div>

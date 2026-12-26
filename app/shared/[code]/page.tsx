@@ -5,43 +5,35 @@ import { supabase } from "@/lib/supabase";
 import type { Itinerary, ItineraryItem } from "@/lib/types";
 import { Header, Spinner, CategoryChip } from "@/components/ui";
 
+type SharedTrip = Pick<Itinerary, "title" | "start_date" | "end_date">;
+type SharedItem = Pick<ItineraryItem, "id" | "day_date" | "time" | "place" | "address" | "category" | "note">;
+
 export default function SharedItineraryPage({ params }: { params: { code: string } }) {
-  const [trip, setTrip] = useState<Itinerary | null>(null);
-  const [items, setItems] = useState<ItineraryItem[]>([]);
+  const [trip, setTrip] = useState<SharedTrip | null>(null);
+  const [items, setItems] = useState<SharedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     (async () => {
-      const { data: t } = await supabase
-        .from("itineraries")
-        .select("*")
-        .eq("share_code", params.code)
-        .maybeSingle();
-      if (!t) { setNotFound(true); setLoading(false); return; }
-      setTrip(t as Itinerary);
-      const { data: its } = await supabase
-        .from("itinerary_items")
-        .select("*")
-        .eq("itinerary_id", (t as Itinerary).id)
-        .order("day_date")
-        .order("sort_order");
-      setItems((its as ItineraryItem[]) || []);
+      const { data } = await supabase.rpc("get_shared_trip", { p_code: params.code });
+      if (!data) { setNotFound(true); setLoading(false); return; }
+      setTrip(data.trip);
+      setItems(data.items);
       setLoading(false);
     })();
   }, [params.code]);
 
-  const byDay: Record<string, ItineraryItem[]> = {};
+  const byDay: Record<string, SharedItem[]> = {};
   for (const it of items) (byDay[it.day_date || "미정"] ||= []).push(it);
   const days = Object.keys(byDay).sort();
 
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center"><Spinner label="일정 불러오는 중…" /></div>;
+    return <div className="flex min-h-dvh items-center justify-center bg-paper"><Spinner label="일정 불러오는 중…" /></div>;
   }
   if (notFound) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center px-6 text-center">
-        <p className="text-4xl">🧭</p>
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-paper px-6 text-center">
         <p className="mt-3 font-medium text-ink">일정을 찾을 수 없어요</p>
         <p className="mt-1 text-sm text-muted">링크가 만료되었거나 공유가 해제되었을 수 있어요.</p>
       </div>
@@ -49,12 +41,12 @@ export default function SharedItineraryPage({ params }: { params: { code: string
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md pb-10">
+    <div className="mx-auto min-h-dvh max-w-md bg-paper pb-10">
       <Header title={trip?.title || "공유된 일정"} subtitle="공유받은 일정 (읽기 전용)" />
       <div className="space-y-4 p-4">
         {days.map((day) => (
           <section key={day}>
-            <h2 className="mb-2 px-1 font-round font-bold text-ink">
+            <h2 className="mb-2 px-1 font-bold text-ink">
               {day} <span className="text-xs font-normal text-muted">{byDay[day].length}곳</span>
             </h2>
             <div className="card p-4">

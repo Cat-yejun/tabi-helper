@@ -1,40 +1,64 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { type ShoppingItem, SHOPPING_CATEGORIES } from "@/lib/types";
-import { Header, Spinner } from "@/components/ui";
+import { Spinner } from "@/components/ui";
+import NoTrip from "@/components/NoTrip";
+import Passport, { PageTitle } from "@/components/Passport";
+import { useTrip } from "@/components/TripProvider";
 
 export default function ShoppingPage() {
+  const { trip, offline } = useTrip();
+  const tripId = trip?.id;
   const [items, setItems] = useState<ShoppingItem[]>([]);
+  const [unassigned, setUnassigned] = useState<ShoppingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [cat, setCat] = useState<string>("기타");
   const [activeCat, setActiveCat] = useState<string | null>(null);
   const [editing, setEditing] = useState<ShoppingItem | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
+    if (!tripId) return;
     const { data } = await supabase
       .from("shopping_items")
       .select("*")
+      .or(`itinerary_id.eq.${tripId},itinerary_id.is.null`)
       .order("checked")
       .order("sort_order")
       .order("created_at");
-    setItems((data as ShoppingItem[]) || []);
+    const rows = (data as ShoppingItem[]) || [];
+    setItems(rows.filter((x) => x.itinerary_id));
+    setUnassigned(rows.filter((x) => !x.itinerary_id));
     setLoading(false);
+  }, [tripId]);
+  useEffect(() => {
+    setItems([]);
+    if (offline) setLoading(false);
+    else load();
+  }, [load, offline]);
+
+  async function moveHere(ids: string[]) {
+    const { error } = await supabase.from("shopping_items").update({ itinerary_id: tripId }).in("id", ids);
+    if (error) alert("옮기지 못했어요: " + error.message);
+    await load();
   }
-  useEffect(() => { load(); }, []);
 
   async function add() {
     const n = name.trim();
     if (!n) return;
     setName("");
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("shopping_items")
-      .insert({ name: n, category: cat, qty: 1, price: 0, sort_order: items.length })
+      .insert({ name: n, category: cat, qty: 1, price: 0, sort_order: items.length, itinerary_id: tripId })
       .select()
       .single();
-    if (data) setItems((arr) => [...arr, data as ShoppingItem]);
+    if (error) {
+      setName(n);
+      return alert("추가하지 못했어요: " + error.message);
+    }
+    setItems((arr) => [...arr, data as ShoppingItem]);
   }
 
   async function toggle(it: ShoppingItem) {
@@ -80,27 +104,50 @@ export default function ShoppingPage() {
     [items]
   );
 
+  if (!trip) return <NoTrip title="쇼핑" />;
+
   return (
     <>
-      <Header
-        title="살 것 체크리스트"
-        subtitle={items.length ? `${items.filter((x) => x.checked).length}/${items.length} 구매` : "쇼핑 메모"}
-        right={items.some((x) => x.checked) ? <button className="text-xs text-torii" onClick={clearChecked}>완료 비우기</button> : undefined}
+      <Passport
+        lock
+        tone={2}
+        top={
+          <>
+      <PageTitle
+        title="쇼핑"
+        subtitle={items.length ? `${trip.title} · ${items.filter((x) => x.checked).length}/${items.length} 구매` : trip.title}
+        right={items.some((x) => x.checked) && !offline ? <button className="link text-sm text-torii" onClick={clearChecked}>완료 비우기</button> : undefined}
       />
-
-      <div className="space-y-4 p-4">
-        {/* 총합 카드 */}
         {items.length > 0 && (
-          <div className="card flex items-center justify-between p-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className="text-xs text-muted">지금까지 쓴 돈 (구매 완료)</p>
-              <p className="font-round text-2xl font-extrabold text-torii">¥{Math.round(spent).toLocaleString()}</p>
+              <p className="text-2xl font-extrabold text-torii">¥{Math.round(spent).toLocaleString()}</p>
             </div>
             <div className="text-right">
               <p className="text-xs text-muted">예상 총액 (전체)</p>
-              <p className="font-round text-lg font-bold text-ink">¥{Math.round(estimated).toLocaleString()}</p>
+              <p className="text-lg font-bold text-ink">¥{Math.round(estimated).toLocaleString()}</p>
             </div>
           </div>
+        )}
+          </>
+        }
+        bottom={
+      <div className="space-y-4">
+        {offline && <p className="notice">쇼핑 목록은 인터넷에 연결되면 볼 수 있어요.</p>}
+        {unassigned.length > 0 && (
+          <details>
+            <summary className="link w-full cursor-pointer text-torii">여행 미지정 {unassigned.length}개</summary>
+            <ul className="stitched text-sm">
+              {unassigned.map((x) => (
+                <li key={x.id} className="flex items-center justify-between gap-2 py-1">
+                  <span className={x.checked ? "text-muted line-through" : ""}>{x.name}</span>
+                  <button className="link shrink-0" onClick={() => moveHere([x.id])}>이 여행으로</button>
+                </li>
+              ))}
+            </ul>
+            <button className="btn-ghost mt-2 w-full" onClick={() => moveHere(unassigned.map((x) => x.id))}>모두 이 여행으로</button>
+          </details>
         )}
 
         {/* 입력 */}
@@ -156,7 +203,7 @@ export default function ShoppingPage() {
 
         {loading ? (
           <Spinner label="불러오는 중…" />
-        ) : items.length === 0 ? (
+        ) : items.length === 0 ? !offline && (
           <div className="card p-8 text-center text-sm text-muted">
             여행 중 살 것을 미리 적어두세요. 가격·개수를 넣으면 총액이 자동 계산돼요.
           </div>
@@ -180,6 +227,8 @@ export default function ShoppingPage() {
           </div>
         )}
       </div>
+        }
+      />
 
       {editing && (
         <EditSheet item={editing} onClose={() => setEditing(null)} onSave={async (f) => { await patch(editing.id, f); setEditing(null); }} />
@@ -203,7 +252,8 @@ function Row({
       <div className="flex items-center gap-3">
         <button
           onClick={() => onToggle(it)}
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
+          aria-label={`${it.name} ${it.checked ? "구매 취소" : "구매 완료"}`}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 ${
             it.checked ? "border-transit bg-transit text-white" : "border-line bg-white"
           }`}
         >
@@ -211,14 +261,14 @@ function Row({
         </button>
         <button className="min-w-0 flex-1 text-left" onClick={onEdit}>
           <span className={`text-sm ${it.checked ? "text-muted line-through" : "text-ink"}`}>{it.name}</span>
-          <span className="ml-2 text-[11px] text-muted">{it.category}</span>
+          <span className="ml-2 text-xs text-muted">{it.category}</span>
         </button>
-        <span className="shrink-0 font-round text-sm font-bold text-ink">
+        <span className="shrink-0 text-sm font-bold text-ink">
           {lineTotal > 0 ? `¥${Math.round(lineTotal).toLocaleString()}` : "—"}
         </span>
       </div>
       {/* 가격/개수 인라인 입력 */}
-      <div className="mt-2 flex items-center gap-2 pl-9 text-xs">
+      <div className="mt-2 flex flex-wrap items-center gap-2 pl-1 text-sm">
         <span className="text-muted">단가</span>
         <div className="flex items-center rounded-lg border border-line bg-white px-2">
           <span className="text-muted">¥</span>
@@ -233,9 +283,9 @@ function Row({
         </div>
         <span className="text-muted">개수</span>
         <div className="flex items-center rounded-lg border border-line bg-white">
-          <button className="px-2 py-1 text-muted" onClick={() => onPatch(it.id, { qty: Math.max(1, (it.qty || 1) - 1) })}>−</button>
+          <button className="min-h-[40px] min-w-[40px] text-muted" onClick={() => onPatch(it.id, { qty: Math.max(1, (it.qty || 1) - 1) })}>−</button>
           <span className="w-6 text-center">{it.qty || 1}</span>
-          <button className="px-2 py-1 text-muted" onClick={() => onPatch(it.id, { qty: (it.qty || 1) + 1 })}>+</button>
+          <button className="min-h-[40px] min-w-[40px] text-muted" onClick={() => onPatch(it.id, { qty: (it.qty || 1) + 1 })}>+</button>
         </div>
         <button className="ml-auto text-torii" onClick={() => onRemove(it.id)}>삭제</button>
       </div>
@@ -255,10 +305,10 @@ function EditSheet({
   const [note, setNote] = useState(item.note || "");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-ink/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40" onClick={onClose}>
       <div className="w-full max-w-md rounded-t-3xl bg-paper p-4" onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
-        <h2 className="mb-3 font-round text-lg font-bold">항목 수정</h2>
+        <h2 className="mb-3 text-lg font-bold">항목 수정</h2>
         <label className="mb-2 block text-sm">
           <span className="text-muted">이름</span>
           <input className="field mt-1" value={name} onChange={(e) => setName(e.target.value)} />

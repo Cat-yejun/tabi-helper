@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { supabase, uploadPhoto } from "@/lib/supabase";
 import { fileToResizedDataUrl, dataUrlToFile } from "@/lib/image";
 import type { Translation } from "@/lib/types";
+import { apiPost } from "@/lib/api";
+import Icon, { type IconName } from "@/components/Icon";
+import { useTrip } from "@/components/TripProvider";
 import { Header, Spinner } from "@/components/ui";
 import InAppCamera from "@/components/InAppCamera";
 
@@ -14,14 +17,7 @@ type Box = { x: number; y: number; w: number; h: number; translation: string };
 
 // 이미지(data URL 또는 http URL)의 일본어를 한국어로 덮어 그린 data URL 반환 + 블록 수
 async function inpaintImage(imageSrc: string): Promise<{ dataUrl: string; count: number }> {
-  const res = await fetch("/api/translate/inpaint", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ image: imageSrc }),
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error);
-  const boxes = json.data as Box[];
+  const { data: boxes } = await apiPost<{ data: Box[] }>("/api/translate/inpaint", { image: imageSrc });
 
   // http URL 이면 fetch→blob→dataURL 로 바꿔서 캔버스 오염(CORS) 방지
   let drawSrc = imageSrc;
@@ -50,7 +46,7 @@ async function inpaintImage(imageSrc: string): Promise<{ dataUrl: string; count:
     const x = b.x * c.width, y = b.y * c.height, w = b.w * c.width, h = b.h * c.height;
     ctx.fillStyle = "rgba(255,255,255,0.92)";
     ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = "#14233B";
+    ctx.fillStyle = "#24304A";
     let size = Math.max(10, Math.min(h * 0.65, 28));
     ctx.font = `${size}px "Noto Sans KR", sans-serif`;
     ctx.textBaseline = "middle";
@@ -64,14 +60,7 @@ async function inpaintImage(imageSrc: string): Promise<{ dataUrl: string; count:
 }
 
 async function translateDataUrl(dataUrl: string): Promise<Result> {
-  const res = await fetch("/api/translate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ image: dataUrl }),
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error);
-  return json.data as Result;
+  return (await apiPost<{ data: Result }>("/api/translate", { image: dataUrl })).data;
 }
 
 function Bubble({ result, compact, hidden }: { result: Result; compact?: boolean; hidden?: boolean }) {
@@ -80,7 +69,7 @@ function Bubble({ result, compact, hidden }: { result: Result; compact?: boolean
     <div className="relative max-h-[45vh] overflow-y-auto rounded-2xl bg-white/95 p-3 shadow-lift backdrop-blur">
       <span className="absolute -top-2 left-6 h-4 w-4 rotate-45 bg-white/95" />
       {result.original && (
-        <p className="font-round text-base font-bold text-ink">
+        <p className="text-base font-bold text-ink">
           {result.original}
           {result.reading && <span className="ml-2 text-xs font-normal text-muted">[{result.reading}]</span>}
         </p>
@@ -99,6 +88,7 @@ export default function TranslatePage() {
   const [mode, setMode] = useState<TopMode>("photo");
   const [history, setHistory] = useState<Translation[]>([]);
   const [viewing, setViewing] = useState<Translation | null>(null);
+  const { offline } = useTrip();
 
   async function loadHistory() {
     const { data } = await supabase
@@ -114,19 +104,20 @@ export default function TranslatePage() {
     <>
       <Header title="번역" subtitle="사진 · 실시간 · 음성" />
 
-      <div className="p-4">
+      <fieldset disabled={offline} className="min-h-[80dvh] min-w-0 bg-paper p-4">
+        {offline && <p className="notice mb-4">번역은 인터넷에 연결되어야 쓸 수 있어요.</p>}
         <div className="mb-4 flex gap-2">
           {([
-            ["photo", "📷 사진"],
-            ["live", "🎥 실시간"],
-            ["voice", "🎙️ 음성"],
-          ] as [TopMode, string][]).map(([m, label]) => (
+            ["photo", "사진", "photo"],
+            ["live", "실시간", "video"],
+            ["voice", "음성", "mic"],
+          ] as [TopMode, string, IconName][]).map(([m, label, icon]) => (
             <button
               key={m}
               onClick={() => setMode(m)}
               className={`chip flex-1 justify-center py-2 ${mode === m ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
             >
-              {label}
+              <Icon name={icon} className="mr-1" />{label}
             </button>
           ))}
         </div>
@@ -137,7 +128,7 @@ export default function TranslatePage() {
 
         {history.length > 0 && (
           <section className="mt-6">
-            <h2 className="mb-2 px-1 font-round font-bold text-ink">최근 번역</h2>
+            <h2 className="mb-2 px-1 font-bold text-ink">최근 번역</h2>
             <div className="space-y-2">
               {history.map((h) => (
                 <button
@@ -150,20 +141,20 @@ export default function TranslatePage() {
                     <img src={h.image_url} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
                   ) : (
                     <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-line text-lg">
-                      🎙️
+                      <Icon name="mic" />
                     </span>
                   )}
                   <div className="min-w-0">
                     <p className="truncate text-sm text-muted">{h.original}</p>
                     <p className="truncate font-medium text-ink">{h.translation}</p>
-                    {h.replaced_url && <span className="text-[10px] text-transit">🇰🇷 덮어쓴 사진 있음</span>}
+                    {h.replaced_url && <span className="text-xs text-transit">덮어쓴 사진 있음</span>}
                   </div>
                 </button>
               ))}
             </div>
           </section>
         )}
-      </div>
+      </fieldset>
 
       {viewing && <HistoryDetail item={viewing} onClose={() => setViewing(null)} onUpdated={loadHistory} />}
 
@@ -202,7 +193,7 @@ function HistoryDetail({ item, onClose, onUpdated }: { item: Translation; onClos
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-ink/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40" onClick={onClose}>
       <div className="w-full max-w-md rounded-t-3xl bg-paper p-4" onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
         {item.image_url ? (
@@ -219,7 +210,7 @@ function HistoryDetail({ item, onClose, onUpdated }: { item: Translation; onClos
                 onClick={() => setHideBubble((h) => !h)}
                 className="absolute right-3 top-3 z-20 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white"
               >
-                {hideBubble ? "👁️ 보이기" : "🙈 가리기"}
+                {hideBubble ? "보이기" : "가리기"}
               </button>
             )}
             {!showReplaced && !hideBubble && (
@@ -235,11 +226,11 @@ function HistoryDetail({ item, onClose, onUpdated }: { item: Translation; onClos
         {item.image_url && (
           hasReplaced ? (
             <button className="btn-ghost mt-3 w-full text-sm" onClick={() => setShowReplaced((s) => !s)}>
-              {showReplaced ? "원본 + 말풍선 보기" : "🇰🇷 한국어 덮어쓴 사진 보기"}
+              {showReplaced ? "원본 + 말풍선 보기" : "한국어 덮어쓴 사진 보기"}
             </button>
           ) : (
             <button className="btn-primary mt-3 w-full text-sm" onClick={makeReplacement} disabled={working}>
-              {working ? "변환 중…" : "🇰🇷 사진 속 글자 한국어로 바꾸기"}
+              {working ? "변환 중…" : "사진 속 글자 한국어로 바꾸기"}
             </button>
           )
         )}
@@ -308,14 +299,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
     if (!image) return;
     setInpainting(true);
     try {
-      const res = await fetch("/api/translate/inpaint", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      const boxes = json.data as Box[];
+      const { data: boxes } = await apiPost<{ data: Box[] }>("/api/translate/inpaint", { image });
       setBoxCount(boxes.length);
 
       const img = new Image();
@@ -334,7 +318,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
         const x = b.x * c.width, y = b.y * c.height, w = b.w * c.width, h = b.h * c.height;
         ctx.fillStyle = "rgba(255,255,255,0.92)";
         ctx.fillRect(x, y, w, h);
-        ctx.fillStyle = "#14233B";
+        ctx.fillStyle = "#24304A";
         const fontSize = Math.max(10, Math.min(h * 0.65, 28));
         ctx.font = `${fontSize}px "Noto Sans KR", sans-serif`;
         ctx.textBaseline = "middle";
@@ -382,8 +366,8 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
           <p className="mb-4 text-4xl">あ→가</p>
           <p className="mb-4 text-sm">메뉴판 · 표지판 · 안내문을 인식해요</p>
           <div className="flex gap-2">
-            <button className="btn-accent flex-1 text-sm" onClick={() => setShowCam(true)}>📷 사진 촬영</button>
-            <button className="btn-ghost flex-1 text-sm" onClick={() => fileRef.current?.click()}>🖼 앨범에서</button>
+            <button className="btn-accent flex-1 text-sm" onClick={() => setShowCam(true)}><Icon name="camera" />사진 촬영</button>
+            <button className="btn-ghost flex-1 text-sm" onClick={() => fileRef.current?.click()}><Icon name="photo" />앨범에서</button>
           </div>
         </div>
       )}
@@ -410,7 +394,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
               onClick={() => setHideBubble((h) => !h)}
               className="absolute right-3 top-3 z-20 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white"
             >
-              {hideBubble ? "👁️" : "🙈"}
+              {hideBubble ? "보이기" : "가리기"}
             </button>
           )}
           {result && !showReplaced && (
@@ -428,7 +412,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
           </button>
           {!hasReplaced && result && (
             <button className="btn-primary flex-1 text-sm" onClick={replaceTextInImage} disabled={inpainting}>
-              🇰🇷 사진 속 글자 바꾸기
+              사진 속 글자 바꾸기
             </button>
           )}
           {hasReplaced && (
@@ -438,7 +422,7 @@ function PhotoMode({ onSaved }: { onSaved: () => void }) {
           )}
           {hasReplaced && (
             <button className="btn-ghost text-sm" onClick={replaceTextInImage} disabled={inpainting}>
-              ↻ 다시 변환
+              다시 변환
             </button>
           )}
         </div>
@@ -537,8 +521,8 @@ function LiveCameraMode({ onSaved }: { onSaved: () => void }) {
   return (
     <div>
       <div className="mb-3 flex gap-2">
-        <button onClick={() => setSub("tap")} className={`chip flex-1 justify-center py-2 ${sub === "tap" ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}>👆 탭하면 번역</button>
-        <button onClick={() => setSub("auto")} className={`chip flex-1 justify-center py-2 ${sub === "auto" ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}>♻︎ 자동 번역</button>
+        <button onClick={() => setSub("tap")} className={`chip flex-1 justify-center py-2 ${sub === "tap" ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}>탭하면 번역</button>
+        <button onClick={() => setSub("auto")} className={`chip flex-1 justify-center py-2 ${sub === "auto" ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}>자동 번역</button>
       </div>
 
       <div className="relative rounded-2xl bg-black shadow-soft">
@@ -550,7 +534,7 @@ function LiveCameraMode({ onSaved }: { onSaved: () => void }) {
         </div>
         {result && (
           <button onClick={() => setHideBubble((h) => !h)} className="absolute right-3 top-3 z-20 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white">
-            {hideBubble ? "👁️" : "🙈"}
+            {hideBubble ? "보이기" : "가리기"}
           </button>
         )}
         {result && (
@@ -602,16 +586,11 @@ function VoiceMode({ onSaved }: { onSaved: () => void }) {
           r.onerror = () => reject(new Error("오디오 변환 실패"));
           r.readAsDataURL(blob);
         });
-        const res = await fetch("/api/voice", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ audio: dataUrl }),
-        });
-        const json = await res.json();
-        if (res.ok && json.data?.original) {
-          setCaptions((c) => [...c, json.data].slice(-20));
+        const { data } = await apiPost<{ data: { original: string; translation: string } }>("/api/voice", { audio: dataUrl });
+        if (data.original) {
+          setCaptions((c) => [...c, data].slice(-20));
           supabase.from("translations").insert({
-            original: json.data.original, translation: json.data.translation,
+            original: data.original, translation: data.translation,
             explanation: null, image_url: null, source: "voice",
           }).then(() => onSaved());
         }
@@ -646,12 +625,13 @@ function VoiceMode({ onSaved }: { onSaved: () => void }) {
       {err && <p className="mb-3 rounded-xl bg-torii/10 p-3 text-sm text-torii">{err}</p>}
       <div className="card flex flex-col items-center gap-3 p-8">
         <button
+          aria-label={listening ? "통역 끝내기" : "통역 시작"}
           onClick={listening ? stop : start}
           className={`flex h-20 w-20 items-center justify-center rounded-full text-3xl text-white shadow-lift transition ${
             listening ? "bg-torii animate-pulse" : "bg-ink"
           }`}
         >
-          🎙️
+          <Icon name="mic" size={36} />
         </button>
         <p className="text-sm text-muted">{listening ? "듣고 있어요… 다시 눌러서 종료" : "눌러서 실시간 통역 시작"}</p>
       </div>

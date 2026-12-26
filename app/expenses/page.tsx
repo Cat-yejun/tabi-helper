@@ -1,19 +1,26 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase, uploadPhoto } from "@/lib/supabase";
 import { fileToResizedDataUrl, dataUrlToFile } from "@/lib/image";
 import { CATEGORIES, EXPENSE_SORTS, type Expense, type ExpenseItem, type ExpenseSortKey } from "@/lib/types";
-import { Header, Spinner, CategoryChip, Lightbox } from "@/components/ui";
+import { apiPost } from "@/lib/api";
+import { nowInTokyo } from "@/lib/date";
+import { formatMoney, formatTotal } from "@/lib/money";
+import { Spinner, CategoryChip, Lightbox } from "@/components/ui";
+import Icon from "@/components/Icon";
+import NoTrip from "@/components/NoTrip";
+import Passport, { PageTitle } from "@/components/Passport";
+import { useTrip } from "@/components/TripProvider";
 import InAppCamera from "@/components/InAppCamera";
 
 type Draft = Omit<Expense, "id" | "created_at"> & { id?: string };
 
 const emptyDraft = (): Draft => ({
   store: "",
-  purchase_date: new Date().toISOString().slice(0, 10),
-  purchase_time: new Date().toTimeString().slice(0, 5),
+  purchase_date: nowInTokyo().date,
+  purchase_time: nowInTokyo().time,
   total: 0,
   currency: "JPY",
   category: "식비",
@@ -24,7 +31,10 @@ const emptyDraft = (): Draft => ({
 
 function ExpensesInner() {
   const params = useSearchParams();
+  const { trip, trips, offline, reload } = useTrip();
+  const tripId = trip?.id;
   const [list, setList] = useState<Expense[]>([]);
+  const [unassigned, setUnassigned] = useState<Expense[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pendingImage, setPendingImage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -36,14 +46,33 @@ function ExpensesInner() {
   const [groupByDay, setGroupByDay] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  async function load() {
-    const { data } = await supabase.from("expenses").select("*");
-    if (data) setList(data as Expense[]);
-  }
+  // 현재 여행의 지출과, 아직 어느 여행인지 고르지 않은 예전 지출을 따로 불러온다
+  const load = useCallback(async () => {
+    if (!tripId) return;
+    const [mine, none] = await Promise.all([
+      supabase.from("expenses").select("*").eq("itinerary_id", tripId),
+      supabase.from("expenses").select("*").is("itinerary_id", null).order("purchase_date", { ascending: false }),
+    ]);
+    if (mine.data) setList(mine.data as Expense[]);
+    if (none.data) setUnassigned(none.data as Expense[]);
+  }, [tripId]);
   useEffect(() => {
-    load();
+    setList([]);
+    if (!offline) load();
+  }, [load, offline]);
+  useEffect(() => {
     if (params.get("new") === "1") fileRef.current?.click();
   }, []); // eslint-disable-line
+
+  async function refresh() {
+    await Promise.all([load(), reload()]);
+  }
+
+  async function assign(id: string, itinerary_id: string) {
+    const { error } = await supabase.from("expenses").update({ itinerary_id }).eq("id", id);
+    if (error) alert("옮기지 못했어요: " + error.message);
+    await refresh();
+  }
 
   const sorted = useMemo(() => {
     const arr = [...list];
@@ -83,21 +112,14 @@ function ExpensesInner() {
     setAnalyzing(true);
     setPendingImage(dataUrl);
     try {
-      const res = await fetch("/api/receipt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: dataUrl }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      const d = json.data;
+      const { data: d } = await apiPost<{ data: any }>("/api/receipt", { image: dataUrl });
       setDraft({
         ...emptyDraft(),
         store: d.store || "",
         purchase_date: d.purchase_date || emptyDraft().purchase_date,
         purchase_time: d.purchase_time || null,
         total: Number(d.total) || 0,
-        currency: d.currency || "JPY",
+        currency: String(d.currency || "JPY").trim().toUpperCase(),
         category: d.category || "식비",
         items: Array.isArray(d.items) ? d.items : [],
         note: d.note || "",
@@ -140,15 +162,15 @@ function ExpensesInner() {
         items: draft.items,
         note: draft.note,
         image_url,
+        itinerary_id: draft.id ? draft.itinerary_id ?? null : tripId,
       };
-      if (draft.id) {
-        await supabase.from("expenses").update(payload).eq("id", draft.id);
-      } else {
-        await supabase.from("expenses").insert(payload);
-      }
+      const { error } = draft.id
+        ? await supabase.from("expenses").update(payload).eq("id", draft.id)
+        : await supabase.from("expenses").insert(payload);
+      if (error) throw error;
       setDraft(null);
       setPendingImage(null);
-      await load();
+      await refresh();
     } catch (err: any) {
       alert("저장 실패: " + err.message);
     } finally {
@@ -158,34 +180,60 @@ function ExpensesInner() {
 
   async function remove(id: string) {
     if (!confirm("이 기록을 삭제할까요?")) return;
-    await supabase.from("expenses").delete().eq("id", id);
-    await load();
+    const { error } = await supabase.from("expenses").delete().eq("id", id);
+    if (error) alert("삭제하지 못했어요: " + error.message);
+    await refresh();
   }
 
-  const total = list.reduce((s, e) => s + (e.total || 0), 0);
+  if (!trip) return <NoTrip title="가계부" />;
 
   return (
     <>
-      <Header
-        title="가계부"
-        subtitle={`총 ¥${Math.round(total).toLocaleString()} · ${list.length}건`}
-        right={
-          <button className="btn-accent text-sm" onClick={() => fileRef.current?.click()}>
-            🖼 앨범
-          </button>
-        }
-      />
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
       {showCam && (
         <InAppCamera onClose={() => setShowCam(false)} onCapture={(d) => { setShowCam(false); analyzeAndOpen(d); }} />
       )}
       {lightbox && <Lightbox src={lightbox} onClose={() => setLightbox(null)} />}
 
-      <div className="space-y-3 p-4">
+      <Passport
+        lock
+        tone={1}
+        top={
+          <>
+            <PageTitle title="가계부" subtitle={trip.title} />
+            <p className="text-3xl font-extrabold">{formatTotal(list)}</p>
+            <p className="text-sm text-muted">기록 {list.length}건</p>
+          </>
+        }
+        bottom={
+      <div className="space-y-3">
+        <button className="stitch" onClick={() => setShowCam(true)}><span>영수증 찍기</span></button>
         <div className="flex gap-2">
-          <button className="btn-accent flex-1 text-sm" onClick={() => setShowCam(true)}>📷 사진 촬영</button>
-          <button className="btn-ghost flex-1 text-sm" onClick={() => setDraft(emptyDraft())}>+ 직접 입력</button>
+          <button className="btn-ghost flex-1 text-sm" onClick={() => fileRef.current?.click()}><Icon name="photo" />앨범</button>
+          <button className="btn-ghost flex-1 text-sm" onClick={() => setDraft(emptyDraft())}><Icon name="pencil" />직접 입력</button>
         </div>
+        {offline && <p className="notice">가계부는 인터넷에 연결되면 볼 수 있어요.</p>}
+
+        {unassigned.length > 0 && (
+          <details>
+            <summary className="link w-full cursor-pointer text-torii">여행 미지정 {unassigned.length}건</summary>
+            <p className="text-sm text-muted">어느 여행에서 쓴 돈인지 골라 주세요. 고르기 전에는 합계에 넣지 않아요.</p>
+            <ul className="stitched">
+              {unassigned.map((x) => (
+                <li key={x.id} className="space-y-1 py-2 text-sm">
+                  <p className="flex justify-between gap-2">
+                    <span className="min-w-0"><b>{x.store || "이름 없음"}</b> <span className="text-muted">{x.purchase_date}</span></span>
+                    <b className="shrink-0">{formatMoney(x.total || 0, x.currency)}</b>
+                  </p>
+                  <select className="field" value="" aria-label={`${x.store || "이름 없음"} 여행 고르기`} onChange={(ev) => assign(x.id, ev.target.value)}>
+                    <option value="" disabled>여행 고르기</option>
+                    {trips.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
 
         {list.length > 0 && (
           <>
@@ -197,7 +245,7 @@ function ExpensesInner() {
                 className={`chip shrink-0 py-2 ${groupByDay ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
                 onClick={() => setGroupByDay((g) => !g)}
               >
-                📅 날짜별
+                날짜별
               </button>
             </div>
 
@@ -210,15 +258,15 @@ function ExpensesInner() {
                 전체
               </button>
               {CATEGORIES.map((c) => {
-                const sum = list.filter((e) => e.category === c).reduce((s, e) => s + (e.total || 0), 0);
-                if (sum === 0) return null;
+                const rows = list.filter((e) => e.category === c);
+                if (!rows.length) return null;
                 return (
                   <button
                     key={c}
                     className={`chip ${activeCat === c ? "bg-transit text-white" : "bg-white text-muted border border-line"}`}
                     onClick={() => setActiveCat(activeCat === c ? null : c)}
                   >
-                    {c} ¥{Math.round(sum).toLocaleString()}
+                    {c} {formatTotal(rows)}
                   </button>
                 );
               })}
@@ -230,7 +278,7 @@ function ExpensesInner() {
           <div className="card p-4"><Spinner label="영수증을 읽는 중…" /></div>
         )}
 
-        {list.length === 0 && !analyzing && (
+        {list.length === 0 && !analyzing && !offline && (
           <div className="card p-8 text-center text-sm text-muted">
             영수증을 찍으면 자동으로 항목·금액·시간이 정리돼요.
           </div>
@@ -239,12 +287,11 @@ function ExpensesInner() {
         {/* 날짜별 보기 */}
         {groupByDay
           ? dayGroups.map(([day, rows]) => {
-              const daySum = rows.reduce((s, e) => s + (e.total || 0), 0);
               return (
                 <section key={day}>
                   <div className="mb-1.5 flex items-center justify-between px-1">
-                    <h2 className="font-round font-bold text-ink">{day}</h2>
-                    <span className="font-round font-bold text-torii">¥{Math.round(daySum).toLocaleString()}</span>
+                    <h2 className="font-bold text-ink">{day}</h2>
+                    <span className="font-bold text-torii">{formatTotal(rows)}</span>
                   </div>
                   <div className="space-y-2">
                     {rows.map((e) => (
@@ -258,6 +305,8 @@ function ExpensesInner() {
               <ExpenseCard key={e.id} e={e} onZoom={setLightbox} onEdit={editExisting} onRemove={remove} />
             ))}
       </div>
+        }
+      />
 
       {draft && (
         <EditSheet
@@ -301,8 +350,8 @@ function ExpenseCard({
                 {e.purchase_date}{e.purchase_time ? ` · ${e.purchase_time}` : ""}
               </p>
             </div>
-            <p className="shrink-0 font-round text-lg font-bold text-ink">
-              ¥{Math.round(e.total || 0).toLocaleString()}
+            <p className="shrink-0 text-lg font-bold text-ink">
+              {formatMoney(e.total || 0, e.currency)}
             </p>
           </div>
         </div>
@@ -312,7 +361,7 @@ function ExpenseCard({
           {e.items.slice(0, 4).map((it, i) => (
             <li key={i} className="flex justify-between">
               <span className="truncate">{it.name}{it.qty && it.qty > 1 ? ` ×${it.qty}` : ""}</span>
-              <span>¥{Number(it.price).toLocaleString()}</span>
+              <span>{formatMoney(Number(it.price) || 0, e.currency)}</span>
             </li>
           ))}
           {e.items.length > 4 && <li className="text-xs">외 {e.items.length - 4}개</li>}
@@ -346,9 +395,9 @@ function EditSheet({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-paper p-4">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-paper p-4">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
-        <h2 className="mb-3 font-round text-lg font-bold">{draft.id ? "기록 수정" : "새 기록"}</h2>
+        <h2 className="mb-3 text-lg font-bold">{draft.id ? "기록 수정" : "새 기록"}</h2>
 
         {(pendingImage || draft.image_url) && (
           /* eslint-disable-next-line @next/next/no-img-element */
@@ -395,7 +444,7 @@ function EditSheet({
             </div>
             {draft.items.length > 0 && (
               <button className="mt-1 text-xs text-transit" onClick={() => up({ total: itemsTotal })}>
-                품목 합계(¥{itemsTotal.toLocaleString()})로 합계 채우기
+                품목 합계({formatMoney(itemsTotal, draft.currency)})로 합계 채우기
               </button>
             )}
           </div>
@@ -407,7 +456,9 @@ function EditSheet({
             </label>
             <label className="block text-sm">
               <span className="text-muted">통화</span>
-              <input className="field mt-1" value={draft.currency} onChange={(e) => up({ currency: e.target.value })} />
+              <select className="field mt-1" value={draft.currency} onChange={(e) => up({ currency: e.target.value })}>
+                {[...new Set(["JPY", "KRW", "USD", draft.currency])].map((c) => (<option key={c} value={c}>{c}</option>))}
+              </select>
             </label>
           </div>
 
@@ -428,7 +479,7 @@ function EditSheet({
 
 export default function ExpensesPage() {
   return (
-    <Suspense fallback={<Header title="가계부" />}>
+    <Suspense fallback={null}>
       <ExpensesInner />
     </Suspense>
   );

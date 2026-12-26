@@ -4,68 +4,45 @@ import { useEffect, useRef, useState } from "react";
 import { supabase, uploadPhoto } from "@/lib/supabase";
 import { fileToResizedDataUrl, dataUrlToFile } from "@/lib/image";
 import type { Itinerary, ItineraryItem, Expense, JournalEntry } from "@/lib/types";
-import { Header, Spinner } from "@/components/ui";
+import { apiPost } from "@/lib/api";
+import { formatMoney, formatTotal } from "@/lib/money";
+import { Spinner } from "@/components/ui";
+import Icon from "@/components/Icon";
+import NoTrip from "@/components/NoTrip";
+import Passport, { PageTitle } from "@/components/Passport";
+import { useTrip } from "@/components/TripProvider";
 
 type Mode = "menu" | "photo" | "diary";
 
 export default function JournalPage() {
-  const [trips, setTrips] = useState<Itinerary[]>([]);
-  const [active, setActive] = useState<Itinerary | null>(null);
+  const { trip, offline } = useTrip();
   const [mode, setMode] = useState<Mode>("menu");
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from("itineraries").select("*").order("start_date", { ascending: false });
-      const ts = (data as Itinerary[]) || [];
-      setTrips(ts);
-      if (ts.length) setActive(ts[0]);
-      setLoading(false);
-    })();
-  }, []);
-
-  if (loading) return <div className="flex min-h-screen items-center justify-center"><Spinner label="불러오는 중…" /></div>;
-
+  if (!trip) return <NoTrip title="여행 기록" />;
   return (
-    <>
-      <Header title="여행 기록" subtitle="사진·일기로 추억 남기기" />
-      <div className="space-y-4 p-4">
-        {trips.length === 0 ? (
-          <div className="card p-8 text-center text-sm text-muted">먼저 일정을 만들면 여기서 기록을 남길 수 있어요.</div>
+    <Passport
+      lock
+      top={<PageTitle title="여행 기록" subtitle={trip.title} />}
+      bottom={
+        offline ? (
+          <p className="notice">여행 기록은 인터넷에 연결되면 볼 수 있어요.</p>
+        ) : mode === "photo" ? (
+          <PhotoTimeline key={trip.id} trip={trip} onBack={() => setMode("menu")} />
+        ) : mode === "diary" ? (
+          <AIDiary key={trip.id} trip={trip} onBack={() => setMode("menu")} />
         ) : (
-          <>
-            {/* 여행 선택 */}
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {trips.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => { setActive(t); setMode("menu"); }}
-                  className={`chip shrink-0 ${active?.id === t.id ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
-                >
-                  {t.title}
-                </button>
-              ))}
-            </div>
-
-            {active && mode === "menu" && (
-              <div className="space-y-2">
-                <button className="btn-accent w-full" onClick={() => setMode("photo")}>
-                  📸 포토 타임라인
-                  <span className="block text-xs font-normal opacity-80">사진과 글을 자유롭게 추가하는 기록지</span>
-                </button>
-                <button className="btn-primary w-full" onClick={() => setMode("diary")}>
-                  ✍️ AI 감성 일기
-                  <span className="block text-xs font-normal opacity-80">일정·가계부로 하루를 일기처럼</span>
-                </button>
-              </div>
-            )}
-
-            {active && mode === "photo" && <PhotoTimeline trip={active} onBack={() => setMode("menu")} />}
-            {active && mode === "diary" && <AIDiary trip={active} onBack={() => setMode("menu")} />}
-          </>
-        )}
-      </div>
-    </>
+          <div className="space-y-3">
+            <button className="btn-ghost w-full flex-col !gap-0" onClick={() => setMode("photo")}>
+              <span><Icon name="photo" /> 포토 타임라인</span>
+              <span className="text-sm font-normal text-muted">사진과 글을 자유롭게 추가하는 기록지</span>
+            </button>
+            <button className="btn-ghost w-full flex-col !gap-0" onClick={() => setMode("diary")}>
+              <span><Icon name="pencil" /> AI 감성 일기</span>
+              <span className="text-sm font-normal text-muted">일정과 가계부로 하루를 일기처럼</span>
+            </button>
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -129,13 +106,8 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
       let caption = e.caption || "";
       if (!caption) {
         try {
-          const res = await fetch("/api/place-caption", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ image: dataUrl, place: e.place }),
-          });
-          const j = await res.json();
-          if (res.ok) caption = j.caption || "";
-        } catch {}
+          caption = (await apiPost<{ caption: string }>("/api/place-caption", { image: dataUrl, place: e.place })).caption || "";
+        } catch { /* 설명을 못 써도 사진은 저장한다 */ }
       }
       await patch(e.id, { photo_url: url, caption });
     } catch (err: any) {
@@ -150,7 +122,7 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
     if (!el) return;
     try {
       const html2canvas = (await import("html2canvas")).default;
-      const canvas = await html2canvas(el, { backgroundColor: "#F1F3F6", scale: 2, useCORS: true });
+      const canvas = await html2canvas(el, { backgroundColor: "#FCF8EE", scale: 2, useCORS: true });
       const link = document.createElement("a");
       link.download = `${trip.title}_여행기록.png`;
       link.href = canvas.toDataURL("image/png");
@@ -168,7 +140,7 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
     <div>
       <div className="mb-3 flex items-center justify-between">
         <button className="text-sm text-muted" onClick={onBack}>← 뒤로</button>
-        <h2 className="font-round font-bold">📸 포토 타임라인</h2>
+        <h2 className="font-bold">포토 타임라인</h2>
         <span className="w-8" />
       </div>
 
@@ -183,15 +155,15 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
           <div className="space-y-3">
             {entries.map((e) => (
               <div key={e.id} className="card p-3">
-                <div className="mb-2 flex items-center gap-2">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
                   <input
-                    className="field w-24 py-1 text-xs"
+                    className="field w-auto flex-1 py-1"
                     type="date"
                     value={e.entry_date || ""}
                     onChange={(ev) => patch(e.id, { entry_date: ev.target.value })}
                   />
                   <input
-                    className="field w-20 py-1 text-xs"
+                    className="field w-auto flex-1 py-1"
                     type="time"
                     value={e.entry_time || ""}
                     onChange={(ev) => patch(e.id, { entry_time: ev.target.value })}
@@ -220,7 +192,7 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
                     onClick={() => fileRefs.current[e.id]?.click()}
                     disabled={busyId === e.id}
                   >
-                    {busyId === e.id ? "올리는 중…" : "📷 사진 추가"}
+                    {busyId === e.id ? "올리는 중…" : "사진 추가"}
                   </button>
                 )}
                 <textarea
@@ -243,8 +215,8 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
               <p className="mt-5 mb-2 text-sm font-medium text-ink">내보내기 미리보기</p>
               <div id="journal-capture" className="rounded-2xl bg-paper p-4">
                 <div className="mb-4 text-center">
-                  <p className="font-round text-2xl font-extrabold text-ink">旅</p>
-                  <h1 className="font-round text-lg font-extrabold text-ink">{trip.title}</h1>
+                  <p className="text-2xl font-extrabold text-ink">旅</p>
+                  <h1 className="text-lg font-extrabold text-ink">{trip.title}</h1>
                   {trip.start_date && <p className="text-xs text-muted">{trip.start_date} ~ {trip.end_date || trip.start_date}</p>}
                 </div>
                 <div className="space-y-4">
@@ -254,7 +226,7 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
                       <p className="text-xs font-medium text-torii">
                         {e.entry_date}{e.entry_time ? ` · ${e.entry_time}` : ""}
                       </p>
-                      {e.place && <p className="font-round text-sm font-bold text-ink">{e.place}</p>}
+                      {e.place && <p className="text-sm font-bold text-ink">{e.place}</p>}
                       {e.photo_url && (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img src={e.photo_url} alt="" className="my-1.5 w-full rounded-xl object-cover" crossOrigin="anonymous" />
@@ -263,9 +235,9 @@ function PhotoTimeline({ trip, onBack }: { trip: Itinerary; onBack: () => void }
                     </div>
                   ))}
                 </div>
-                <p className="mt-5 text-center text-[10px] text-muted">旅 Tabi 로 기록한 여행</p>
+                <p className="mt-5 text-center text-xs text-muted">旅 Tabi 로 기록한 여행</p>
               </div>
-              <button className="btn-primary mt-3 w-full" onClick={saveImage}>🖼 이미지로 저장</button>
+              <button className="btn-primary mt-3 w-full" onClick={saveImage}>이미지로 저장</button>
             </>
           )}
         </>
@@ -290,7 +262,7 @@ function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
       const items = (itemData as ItineraryItem[]) || [];
       const { data: exp } = await supabase
         .from("expenses").select("*")
-        .or(`itinerary_id.eq.${trip.id}${trip.start_date && trip.end_date ? `,and(purchase_date.gte.${trip.start_date},purchase_date.lte.${trip.end_date})` : ""}`);
+        .or(`itinerary_id.eq.${trip.id}${trip.start_date && trip.end_date ? `,and(itinerary_id.is.null,purchase_date.gte.${trip.start_date},purchase_date.lte.${trip.end_date})` : ""}`);
       const exps = (exp as Expense[]) || [];
       setExpenses(exps);
 
@@ -302,20 +274,15 @@ function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
       for (const e of exps) {
         const d = e.purchase_date || trip.start_date || "미정";
         const itemsTxt = (e.items || []).slice(0, 3).map((i) => i.name).join(", ");
-        (dayMap[d] ||= []).push({ time: e.purchase_time || null, kind: "지출", text: `${e.store || "가게"}에서 ${itemsTxt || e.category || "지출"} (¥${Math.round(e.total || 0).toLocaleString()})` });
+        (dayMap[d] ||= []).push({ time: e.purchase_time || null, kind: "지출", text: `${e.store || "가게"}에서 ${itemsTxt || e.category || "지출"} (${formatMoney(e.total || 0, e.currency)})` });
       }
       const days = Object.keys(dayMap).sort().map((date) => ({
         date, entries: dayMap[date].sort((a, b) => (a.time || "99").localeCompare(b.time || "99")),
       }));
       if (!days.length) { setErr("기록할 일정이 없어요."); setLoading(false); return; }
 
-      const res = await fetch("/api/diary", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: trip.title, days }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      setEntries(json.entries);
+      const result = await apiPost<{ entries: { date: string; title: string; diary: string }[] }>("/api/diary", { title: trip.title, days });
+      setEntries(result.entries);
     } catch (e: any) {
       setErr("일기 생성 실패: " + e.message);
     } finally {
@@ -328,7 +295,7 @@ function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
     if (!el) return;
     try {
       const html2canvas = (await import("html2canvas")).default;
-      const canvas = await html2canvas(el, { backgroundColor: "#F1F3F6", scale: 2 });
+      const canvas = await html2canvas(el, { backgroundColor: "#FCF8EE", scale: 2 });
       const link = document.createElement("a");
       link.download = `${trip.title}_여행일기.png`;
       link.href = canvas.toDataURL("image/png");
@@ -338,49 +305,47 @@ function AIDiary({ trip, onBack }: { trip: Itinerary; onBack: () => void }) {
     }
   }
 
-  const totalSpent = expenses.reduce((s, e) => s + (e.total || 0), 0);
 
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
         <button className="text-sm text-muted" onClick={onBack}>← 뒤로</button>
-        <h2 className="font-round font-bold">✍️ AI 감성 일기</h2>
+        <h2 className="font-bold">AI 감성 일기</h2>
         <span className="w-8" />
       </div>
 
       {!entries ? (
         <div className="card p-6 text-center">
-          <p className="text-4xl">✍️</p>
-          <p className="mt-2 mb-4 text-sm text-muted">일정과 가계부(영수증 시간 포함)를 바탕으로 하루하루를 감성 일기로 써드려요.</p>
+                    <p className="mt-2 mb-4 text-sm text-muted">일정과 가계부(영수증 시간 포함)를 바탕으로 하루하루를 감성 일기로 써드려요.</p>
           {err && <p className="mb-2 text-sm text-torii">{err}</p>}
           <button className="btn-primary w-full" onClick={generate} disabled={loading}>
-            {loading ? "일기 쓰는 중…" : "✨ 여행 일기 생성"}
+            {loading ? "일기 쓰는 중…" : "여행 일기 만들기"}
           </button>
         </div>
       ) : (
         <>
           <div id="diary-capture" className="rounded-2xl bg-paper p-4">
             <div className="mb-4 text-center">
-              <p className="font-round text-3xl font-extrabold text-ink">旅</p>
-              <h1 className="mt-1 font-round text-xl font-extrabold text-ink">{trip.title}</h1>
+              <p className="text-3xl font-extrabold text-ink">旅</p>
+              <h1 className="mt-1 text-xl font-extrabold text-ink">{trip.title}</h1>
               {trip.start_date && <p className="text-xs text-muted">{trip.start_date} ~ {trip.end_date || trip.start_date}</p>}
-              {totalSpent > 0 && <p className="mt-1 text-xs text-torii">총 지출 ¥{Math.round(totalSpent).toLocaleString()}</p>}
+              {expenses.length > 0 && <p className="mt-1 text-xs text-torii">총 지출 {formatTotal(expenses)}</p>}
             </div>
             <div className="space-y-4">
               {entries.map((d, i) => (
                 <div key={i} className="relative border-l-2 border-torii/30 pl-4">
                   <span className="absolute -left-[7px] top-1 h-3 w-3 rounded-full bg-torii" />
                   <p className="text-xs font-medium text-torii">{d.date}</p>
-                  <p className="font-round font-bold text-ink">{d.title}</p>
+                  <p className="font-bold text-ink">{d.title}</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink/80">{d.diary}</p>
                 </div>
               ))}
             </div>
-            <p className="mt-5 text-center text-[10px] text-muted">旅 Tabi 로 기록한 여행</p>
+            <p className="mt-5 text-center text-xs text-muted">旅 Tabi 로 기록한 여행</p>
           </div>
           <div className="mt-3 space-y-2">
-            <button className="btn-primary w-full" onClick={saveImage}>🖼 이미지로 저장</button>
-            <button className="btn-ghost w-full text-sm" onClick={generate} disabled={loading}>{loading ? "다시 쓰는 중…" : "↻ 다시 생성"}</button>
+            <button className="btn-primary w-full" onClick={saveImage}>이미지로 저장</button>
+            <button className="btn-ghost w-full text-sm" onClick={generate} disabled={loading}>{loading ? "다시 쓰는 중…" : "다시 만들기"}</button>
           </div>
         </>
       )}

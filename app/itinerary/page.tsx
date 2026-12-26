@@ -1,725 +1,357 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import AISheet from "@/components/AISheet";
+import Icon from "@/components/Icon";
+import NoTrip from "@/components/NoTrip";
+import Passport, { DayTabs, UNDATED } from "@/components/Passport";
+import Stamp from "@/components/Stamp";
+import TransitConnector from "@/components/TransitConnector";
+import TripPicker from "@/components/TripPicker";
+import { useTokyoNow, useTrip } from "@/components/TripProvider";
+import { formatDay } from "@/lib/date";
+import { patchFor } from "@/lib/embroidery";
+import { byTime, clock } from "@/lib/now-next";
 import { supabase } from "@/lib/supabase";
-import { PLAN_CATEGORIES, type Itinerary, type ItineraryItem } from "@/lib/types";
-import { Header, Spinner, CategoryChip } from "@/components/ui";
-import { loadGoogleMaps } from "@/lib/gmaps";
-
-const vehicleKo: Record<string, string> = {
-  SUBWAY: "지하철", HEAVY_RAIL: "열차", COMMUTER_TRAIN: "전철", BUS: "버스",
-  TRAM: "트램", RAIL: "철도", HIGH_SPEED_TRAIN: "신칸센",
-};
-
-// "삿포로역 → 오타루역 (JR 이동)" 같은 이동 항목 정제: 화살표 뒤(도착)만, 괄호 설명 제거
-function cleanPlaceName(name: string): string {
-  let s = name;
-  if (s.includes("→")) s = s.split("→").pop() || s;
-  if (s.includes("->")) s = s.split("->").pop() || s;
-  s = s.replace(/\([^)]*\)/g, "");
-  return s.trim();
-}
-function placeQuery(x: ItineraryItem): string {
-  // 주소는 AI가 잘못 채우는 경우가 많아(장소명과 불일치) 붙이지 않고,
-  // 정제된 장소명만 사용 — 구글이 이름으로 더 정확히 지오코딩함
-  return cleanPlaceName(x.place);
-}
-
-// 두 일정 사이 이동: 도보 거리/시간을 보여주고, 대중교통은 구글 지도 링크로 안내
-// (일본 대중교통은 구글 Directions API 미지원이라 앱 내 계산 불가)
-function TransitConnector({ from, to }: { from: ItineraryItem; to: ItineraryItem }) {
-  const cached = (from as any).transit_cache || null;
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState("");
-  const [info, setInfo] = useState<{ duration?: string; distance?: string } | null>(cached);
-
-  const fromQ = placeQuery(from);
-  const toQ = placeQuery(to);
-  const gmapsTransit = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fromQ)}&destination=${encodeURIComponent(toQ)}&travelmode=transit`;
-
-  async function fetchWalking(force = false) {
-    if ((info && !force) || loading) return;
-    setLoading(true);
-    setErr("");
-    try {
-      const g = await loadGoogleMaps();
-      const svc = new g.maps.DirectionsService();
-      const { result, status } = await new Promise<{ result: any; status: string }>((resolve) => {
-        svc.route(
-          { origin: fromQ, destination: toQ, travelMode: g.maps.TravelMode.WALKING },
-          (res: any, st: any) => resolve({ result: res, status: String(st) })
-        );
-      });
-      if (status === "OK" && result?.routes?.length) {
-        const leg = result.routes[0].legs[0];
-        const newInfo = { duration: leg.duration?.text, distance: leg.distance?.text };
-        setInfo(newInfo);
-        const { error: cacheErr } = await supabase
-          .from("itinerary_items").update({ transit_cache: newInfo }).eq("id", from.id);
-        if (cacheErr) console.error("이동방법 캐시 저장 실패:", cacheErr.message);
-      } else {
-        setErr(`도보 경로를 찾지 못했어요 [${status}]`);
-      }
-    } catch (e: any) {
-      console.error(e);
-      setErr("경로 확인 중 오류가 발생했어요");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function toggle() {
-    setOpen((o) => !o);
-    if (!open && !info) fetchWalking();
-  }
-
-  return (
-    <div className="overflow-hidden rounded-xl border border-transit/40 bg-transit/5">
-      <button onClick={toggle} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-transit">
-        <span className="text-base">🚶</span>
-        <span className="flex-1">이동방법 {info ? "" : "보기"}</span>
-        {info?.duration && <span className="rounded-full bg-transit px-2 py-0.5 text-[11px] font-bold text-white">도보 {info.duration}</span>}
-        <span className="text-transit/60">{open ? "▴" : "▾"}</span>
-      </button>
-      {open && (
-        <div className="border-t border-transit/20 px-3 py-2.5 text-xs">
-          {loading && <Spinner label="도보 경로 확인 중…" />}
-          {err && <p className="text-torii">{err}</p>}
-          {info && (
-            <div className="space-y-1.5">
-              <p className="text-muted">🚶 도보 {info.duration}{info.distance ? ` · ${info.distance}` : ""}</p>
-              <div className="flex flex-wrap gap-3 pt-0.5">
-                <Link className="font-medium text-transit" href={`/map?fromName=${encodeURIComponent(fromQ)}&toName=${encodeURIComponent(toQ)}`}>
-                  지도에서 도보 경로 →
-                </Link>
-                <a className="font-medium text-amber" href={gmapsTransit} target="_blank" rel="noopener noreferrer">
-                  🚆 구글 지도에서 대중교통 보기
-                </a>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+import { BOOKING_LABEL, dayTitle, hoursLabel, needsHoursCheck, placeQuery, swapAlternative, transitUrl } from "@/lib/trip-items";
+import { tripDays } from "@/lib/trips";
+import { PLAN_CATEGORIES, type BookingStatus, type Itinerary, type ItineraryItem } from "@/lib/types";
 
 function ItineraryInner() {
   const params = useSearchParams();
-  const [trips, setTrips] = useState<Itinerary[]>([]);
-  const [active, setActive] = useState<Itinerary | null>(null);
-  const [items, setItems] = useState<ItineraryItem[]>([]);
-  const [showAI, setShowAI] = useState(false);
-  const [sharing, setSharing] = useState<{ trip: Itinerary; url: string } | null>(null);
+  const { trip, data, offline, selectTrip, reload, updateItem } = useTrip();
+  const today = useTokyoNow().date;
+  const [picked, setPicked] = useState<string | null>(params.get("day"));
+  const [showAI, setShowAI] = useState(params.get("new") === "1");
   const [editing, setEditing] = useState<Partial<ItineraryItem> | null>(null);
+  const [editingTrip, setEditingTrip] = useState(false);
+  const { items } = data;
 
-  async function loadTrips() {
-    const { data } = await supabase
-      .from("itineraries")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (data) {
-      setTrips(data as Itinerary[]);
-      if (!active && data.length) selectTrip(data[0] as Itinerary);
-    }
-  }
-  async function selectTrip(t: Itinerary) {
-    setActive(t);
-    const { data } = await supabase
-      .from("itinerary_items")
-      .select("*")
-      .eq("itinerary_id", t.id)
-      .order("day_date")
-      .order("sort_order");
-    setItems((data as ItineraryItem[]) || []);
-  }
-  useEffect(() => {
-    loadTrips();
-    if (params.get("new") === "1") setShowAI(true);
-  }, []); // eslint-disable-line
+  // 날짜별로 시간순 정리. 날짜가 없는 일정이 있으면 맨 뒤에 "미정" 면을 둔다
+  const byDay = useMemo(() => {
+    const map: Record<string, ItineraryItem[]> = {};
+    for (const it of items) (map[it.day_date || UNDATED] ||= []).push(it);
+    for (const list of Object.values(map)) list.sort(byTime);
+    return map;
+  }, [items]);
+
+  const aiSheet = showAI && (
+    <AISheet onClose={() => setShowAI(false)} onDone={(id) => { setShowAI(false); setPicked(null); selectTrip(id); }} />
+  );
+  if (!trip) return <><NoTrip title="일정" />{aiSheet}</>;
+
+  const days = tripDays(trip, items);
+  if (byDay[UNDATED] || !days.length) days.push(UNDATED);
+  const day = picked && days.includes(picked) ? picked : days.includes(today) ? today : days[0];
+  const index = days.indexOf(day);
+  const list = byDay[day] || [];
+  const patch = patchFor(index, trip.city);
+  const people = [...new Set(list.map((x) => x.people_note).filter((p) => p && /^\d+명$/.test(p)))].join(" → ") ||
+    (data.people.length ? `${data.people.length}명` : "");
+  const dinner = list.find((x) => x.category === "식사" && (clock(x.time) || "") >= "17:00");
 
   async function saveItem() {
-    if (!editing || !active) return;
-    const payload = {
-      itinerary_id: active.id,
-      day_date: editing.day_date || active.start_date,
+    if (!editing || !trip) return;
+    // 화면에서 고친 값만 저장한다. 대안, 링크, 도장처럼 여기서 다루지 않는 값은 건드리지 않는다
+    const payload: Partial<ItineraryItem> = {
+      day_date: editing.day_date || null,
       time: editing.time || null,
+      end_time: editing.end_time || null,
       place: editing.place || "",
       address: editing.address || null,
-      lat: editing.lat ?? null,
-      lng: editing.lng ?? null,
       category: editing.category || "관광",
       note: editing.note || null,
-      sort_order: editing.sort_order ?? items.length,
-      transit_cache: null, // 장소가 바뀌면 이전 이동 캐시 무효화
+      map_query: editing.map_query || null,
+      price_text: editing.price_text || null,
+      people_note: editing.people_note || null,
+      is_optional: !!editing.is_optional,
+      booking_status: editing.booking_status || "none",
     };
-    if (editing.id) await supabase.from("itinerary_items").update(payload).eq("id", editing.id);
-    else await supabase.from("itinerary_items").insert(payload);
+    const before = items.find((x) => x.id === editing.id);
+    if (before) {
+      if (before.place !== payload.place || before.map_query !== payload.map_query)
+        Object.assign(payload, { lat: null, lng: null, transit_cache: null, hours_checked: false });
+      await updateItem(before.id, payload);
+    } else {
+      const { error } = await supabase.from("itinerary_items").insert({ ...payload, itinerary_id: trip.id, sort_order: items.length });
+      if (error) return alert("저장하지 못했어요: " + error.message);
+      await reload();
+    }
     setEditing(null);
-    await selectTrip(active);
+    setPicked(payload.day_date || UNDATED);
   }
-  async function removeItem(id: string) {
-    if (!confirm("이 일정을 삭제할까요?")) return;
-    await supabase.from("itinerary_items").delete().eq("id", id);
-    if (active) await selectTrip(active);
+
+  async function removeItem(it: ItineraryItem) {
+    if (!confirm(`'${it.place}' 일정을 삭제할까요?`)) return;
+    const { error } = await supabase.from("itinerary_items").delete().eq("id", it.id);
+    if (error) alert("삭제하지 못했어요: " + error.message);
+    await reload();
   }
+
   async function removeTrip(t: Itinerary) {
     if (!confirm(`'${t.title}' 전체 일정을 삭제할까요?`)) return;
-    await supabase.from("itineraries").delete().eq("id", t.id);
-    setActive(null);
-    setItems([]);
-    await loadTrips();
+    const { data: gone, error } = await supabase.from("itineraries").delete().eq("id", t.id).select("id");
+    if (error || !gone?.length) alert(error ? "삭제하지 못했어요: " + error.message : "여행을 만든 사람만 삭제할 수 있어요");
+    await reload();
   }
-
-  // 여행 이름 수정
-  async function renameTrip(t: Itinerary) {
-    const name = prompt("여행 이름을 입력하세요", t.title);
-    if (name === null) return;
-    const trimmed = name.trim();
-    if (!trimmed || trimmed === t.title) return;
-    await supabase.from("itineraries").update({ title: trimmed }).eq("id", t.id);
-    setActive({ ...t, title: trimmed });
-    await loadTrips();
-  }
-
-  // 공유 코드 생성(없으면) 후 링크 시트 표시
-  async function shareTrip(t: Itinerary) {
-    let code = (t as any).share_code as string | undefined;
-    if (!code) {
-      code = Math.random().toString(36).slice(2, 10);
-      const { error } = await supabase.from("itineraries").update({ share_code: code }).eq("id", t.id);
-      if (error) { alert("공유 코드 생성 실패: " + error.message); return; }
-      await loadTrips();
-    }
-    const url = `${window.location.origin}/shared/${code}`;
-    setSharing({ trip: t, url });
-  }
-
-  // 날짜별 그룹
-  const byDay: Record<string, ItineraryItem[]> = {};
-  for (const it of items) {
-    const k = it.day_date || "미정";
-    (byDay[k] ||= []).push(it);
-  }
-  // 같은 날 안에서는 시간순 정렬 (시간 없는 항목은 맨 뒤, 그 안에선 추가 순서)
-  for (const k of Object.keys(byDay)) {
-    byDay[k].sort((a, b) => {
-      const ta = a.time?.trim() || "";
-      const tb = b.time?.trim() || "";
-      if (ta && tb) return ta.localeCompare(tb);
-      if (ta) return -1;
-      if (tb) return 1;
-      return (a.sort_order ?? 0) - (b.sort_order ?? 0);
-    });
-  }
-  const days = Object.keys(byDay).sort();
 
   return (
     <>
-      <Header
-        title="일정표"
-        subtitle={active?.title}
-        right={
-          <button className="btn-accent text-sm" onClick={() => setShowAI(true)}>
-            ✦ AI 일정
-          </button>
+      <Passport
+        tone={index}
+        no={2 + index * 2}
+        turnKey={day}
+        onSwipe={(step) => days[index + step] && setPicked(days[index + step])}
+        tabs={<DayTabs days={days} current={day} onPick={setPicked} />}
+        top={
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="cap">{day === UNDATED ? "날짜 미정" : formatDay(day)}{day === today && " · 오늘"}</p>
+              <h1 className="page-title mb-3 mt-1">{dayTitle(list)}</h1>
+              <dl className="facts">
+                {people && <div className="wide"><dt>인원</dt><dd>{people}</dd></div>}
+                {dinner && <div className="wide"><dt>저녁</dt><dd>{dinner.place}</dd></div>}
+              </dl>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={patch.src} alt={patch.alt} className="patch w-[40%] max-w-[142px]" />
+          </div>
+        }
+        bottom={
+          <>
+            {list.length === 0 && <p className="py-4 text-muted">이날은 아직 일정이 없어요.</p>}
+            <div className="stitched">
+              {list.map((it, i) => (
+                <Stop key={it.id} it={it} next={list[i + 1]} today={today} onEdit={() => setEditing(it)} onRemove={() => removeItem(it)} />
+              ))}
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                className="btn-ghost" disabled={offline}
+                onClick={() => setEditing({ day_date: day === UNDATED ? trip.start_date : day, category: "관광" })}
+              >
+                일정 추가
+              </button>
+              <Link className="btn-ghost" href="/family"><Icon name="people" />공유</Link>
+            </div>
+            <details className="mt-5">
+              <summary className="link w-full cursor-pointer">여행 관리</summary>
+              <div className="space-y-2 pt-2">
+                <TripPicker />
+                <div className="grid grid-cols-2 gap-2">
+                  <button className="btn-ghost" disabled={offline} onClick={() => setShowAI(true)}>AI 일정 만들기</button>
+                  <button className="btn-ghost" disabled={offline} onClick={() => setEditingTrip(true)}>여행 정보 수정</button>
+                  <Link className="btn-ghost" href="/journal">여행 기록</Link>
+                  <button className="btn-ghost text-torii" disabled={offline} onClick={() => removeTrip(trip)}>여행 삭제</button>
+                </div>
+              </div>
+            </details>
+          </>
         }
       />
-
-      <div className="space-y-4 p-4">
-        {/* 여행 선택 탭 */}
-        {trips.length > 0 && (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {trips.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => selectTrip(t)}
-                className={`chip shrink-0 ${
-                  active?.id === t.id ? "bg-ink text-white" : "bg-white text-muted border border-line"
-                }`}
-              >
-                {t.title}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {active && (
-          <div className="flex items-center gap-2">
-            <h2 className="flex-1 truncate font-round text-lg font-bold text-ink">{active.title}</h2>
-            <button className="shrink-0 text-xs text-transit" onClick={() => renameTrip(active)}>
-              ✏️ 이름 수정
-            </button>
-          </div>
-        )}
-
-        {trips.length === 0 && (
-          <div className="card p-8 text-center text-sm text-muted">
-            “이틀간 삿포로 핵심 관광지랑 라멘 맛집 위주로” 처럼 말하면<br />AI가 동선까지 짜드려요.
-            <button className="btn-accent mt-4 w-full" onClick={() => setShowAI(true)}>
-              ✦ AI로 일정 만들기
-            </button>
-          </div>
-        )}
-
-        {/* 타임라인 */}
-        {days.map((day) => (
-          <section key={day}>
-            <h2 className="mb-2 px-1 font-round font-bold text-ink">
-              {day}{" "}
-              <span className="text-xs font-normal text-muted">{byDay[day].length}곳</span>
-            </h2>
-            <div className="card p-4">
-              {byDay[day].map((it, idx) => {
-                const isLast = idx === byDay[day].length - 1;
-                const next = byDay[day][idx + 1];
-                return (
-                  <div key={it.id}>
-                    <div className="relative flex gap-3 pb-1">
-                      {/* 세로 연결선 (다음 항목이 있을 때만) */}
-                      {!isLast && <span className="absolute left-[11px] top-7 bottom-0 w-0.5 bg-transit/25" />}
-                      <span className="z-10 mt-0.5 h-6 w-6 shrink-0 rounded-full bg-transit text-center text-xs font-bold leading-6 text-white">
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          {it.time && <span className="text-sm font-medium text-transit">{it.time}</span>}
-                          <CategoryChip value={it.category} />
-                        </div>
-                        <p className="font-medium text-ink">{it.place}</p>
-                        {it.address && <p className="text-xs text-muted">{it.address}</p>}
-                        {it.note && <p className="mt-0.5 text-sm text-muted">{it.note}</p>}
-                        <div className="mt-1.5 flex flex-wrap gap-3 text-xs">
-                          <button className="text-transit" onClick={() => setEditing(it)}>수정</button>
-                          <Link className="text-transit" href={`/map?toName=${encodeURIComponent(placeQuery(it))}&useMyLocation=1`}>
-                            📍 현재 위치에서 길찾기
-                          </Link>
-                          <button className="text-torii" onClick={() => removeItem(it.id)}>삭제</button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 점선(연결선) 자리에 다음 장소까지 이동 안내 */}
-                    {!isLast && next && (
-                      <div className="relative flex gap-3 pb-1">
-                        <span className="absolute left-[11px] top-0 bottom-0 w-0.5 bg-transit/25" />
-                        <span className="w-6 shrink-0" />
-                        <div className="min-w-0 flex-1 py-1">
-                          <TransitConnector from={it} to={next} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ))}
-
-        {active && (
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <button
-                className="btn-ghost flex-1 text-sm"
-                onClick={() => setEditing({ day_date: active.start_date, category: "관광" })}
-              >
-                + 일정 추가
-              </button>
-              <button className="btn-ghost flex-1 text-sm text-transit" onClick={() => shareTrip(active)}>
-                🔗 공유
-              </button>
-              <Link className="btn-ghost flex-1 text-center text-sm text-amber" href="/journal">
-                📔 기록
-              </Link>
-              <button className="btn-ghost text-sm text-torii" onClick={() => removeTrip(active)}>
-                삭제
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {sharing && (
-        <ShareSheet itinerary={sharing.trip} url={sharing.url} onClose={() => setSharing(null)} />
-      )}
-
-      {showAI && (
-        <AISheet
-          onClose={() => setShowAI(false)}
-          onDone={async (tripId) => {
-            setShowAI(false);
-            await loadTrips();
-            const { data } = await supabase.from("itineraries").select("*").eq("id", tripId).single();
-            if (data) selectTrip(data as Itinerary);
-          }}
-        />
-      )}
-
-      {editing && (
-        <ItemSheet
-          item={editing}
-          days={active ? [active.start_date, active.end_date].filter(Boolean) as string[] : []}
-          onChange={setEditing}
-          onClose={() => setEditing(null)}
-          onSave={saveItem}
-        />
-      )}
+      {aiSheet}
+      {editing && <ItemSheet item={editing} onChange={setEditing} onClose={() => setEditing(null)} onSave={saveItem} />}
+      {editingTrip && <TripSheet trip={trip} onClose={() => setEditingTrip(false)} />}
     </>
   );
 }
 
-function AISheet({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
-  const [tab, setTab] = useState<"text" | "pdf">("text");
-  const [prompt, setPrompt] = useState("");
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [city, setCity] = useState("삿포로");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [loading, setLoading] = useState(false);
+const STATUS_COLOR: Record<BookingStatus, string> = {
+  none: "", needed: "text-torii", booked: "text-transit", walk_in: "text-amber",
+};
 
-  // 공통: AI 응답(plan)을 받아 DB에 일정표+항목으로 저장
-  async function savePlan(plan: any) {
-    const { data: trip, error } = await supabase
-      .from("itineraries")
-      .insert({
-        title: plan.title || `${city} 여행`,
-        start_date: plan.start_date || start || null,
-        end_date: plan.end_date || end || null,
-      })
-      .select()
-      .single();
-    if (error) throw error;
-
-    // 소유자를 팀 멤버(owner)로 등록
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      await supabase.from("trip_members").insert({ itinerary_id: trip.id, user_id: user.id, role: "owner" });
-    }
-
-    const rows: any[] = [];
-    (plan.days || []).forEach((d: any) => {
-      (d.items || []).forEach((it: any, i: number) => {
-        rows.push({
-          itinerary_id: trip.id,
-          day_date: d.date || null,
-          time: it.time || null,
-          place: it.place || "",
-          address: it.address || null,
-          lat: typeof it.lat === "number" ? it.lat : null,
-          lng: typeof it.lng === "number" ? it.lng : null,
-          category: it.category || "관광",
-          note: it.note || null,
-          sort_order: i,
-        });
-      });
-    });
-    if (rows.length) await supabase.from("itinerary_items").insert(rows);
-    onDone(trip.id);
-  }
-
-  async function generateFromText() {
-    if (!prompt.trim()) return;
-    setLoading(true);
-    try {
-      const res = await fetch("/api/itinerary", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, city, startDate: start, endDate: end }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      await savePlan(json.data);
-    } catch (err: any) {
-      alert("생성 실패: " + err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function generateFromPdf() {
-    if (!pdfFile) return;
-    setLoading(true);
-    try {
-      const pdfDataUrl = await new Promise<string>((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result as string);
-        r.onerror = () => reject(new Error("PDF 를 읽지 못했습니다"));
-        r.readAsDataURL(pdfFile);
-      });
-      const res = await fetch("/api/itinerary/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pdf: pdfDataUrl, city, startDate: start, endDate: end }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      await savePlan(json.data);
-    } catch (err: any) {
-      alert("PDF 분석 실패: " + err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const canSubmit = tab === "text" ? !!prompt.trim() : !!pdfFile;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end bg-ink/40">
-      <div className="w-full max-w-md rounded-t-3xl bg-paper p-4">
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
-        <h2 className="mb-1 font-round text-lg font-bold">AI 일정 만들기</h2>
-
-        <div className="my-3 flex gap-2">
-          <button
-            onClick={() => setTab("text")}
-            className={`chip flex-1 justify-center py-2 ${tab === "text" ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
-          >
-            ✏️ 텍스트로 설명
-          </button>
-          <button
-            onClick={() => setTab("pdf")}
-            className={`chip flex-1 justify-center py-2 ${tab === "pdf" ? "bg-ink text-white" : "bg-white text-muted border border-line"}`}
-          >
-            📄 PDF 업로드
-          </button>
-        </div>
-
-        {tab === "text" ? (
-          <>
-            <p className="mb-2 text-sm text-muted">가고 싶은 곳·분위기·기간을 자유롭게 적어보세요.</p>
-            <textarea
-              className="field"
-              rows={4}
-              placeholder="예) 첫날은 오타루 운하랑 오르골당, 둘째날은 삿포로 시내 맥주박물관이랑 라멘요코초. 너무 빡빡하지 않게."
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-            />
-          </>
-        ) : (
-          <>
-            <p className="mb-2 text-sm text-muted">
-              미리 만든 일정표·예약 확인서 PDF를 올리면 AI가 읽고 동선까지 짜드려요.
-            </p>
-            <label className="card flex flex-col items-center gap-1 p-6 text-center text-sm text-muted">
-              <span className="text-2xl">📄</span>
-              {pdfFile ? (
-                <span className="font-medium text-ink">{pdfFile.name}</span>
-              ) : (
-                <span>PDF 파일 선택</span>
-              )}
-              <input
-                type="file"
-                accept="application/pdf"
-                className="hidden"
-                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-              />
-            </label>
-          </>
-        )}
-
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <input className="field" placeholder="도시" value={city} onChange={(e) => setCity(e.target.value)} />
-          <input type="date" className="field" value={start} onChange={(e) => setStart(e.target.value)} />
-          <input type="date" className="field" value={end} onChange={(e) => setEnd(e.target.value)} />
-        </div>
-        <div className="mt-4 flex gap-2">
-          <button className="btn-ghost flex-1" onClick={onClose} disabled={loading}>
-            취소
-          </button>
-          <button
-            className="btn-accent flex-1"
-            onClick={tab === "text" ? generateFromText : generateFromPdf}
-            disabled={loading || !canSubmit}
-          >
-            {loading ? "만드는 중…" : "✦ 일정 생성"}
-          </button>
-        </div>
-        {loading && (
-          <div className="mt-3">
-            <Spinner label="동선을 짜는 중… (10~30초)" />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ItemSheet({
-  item,
-  days,
-  onChange,
-  onClose,
-  onSave,
-}: {
-  item: Partial<ItineraryItem>;
-  days: string[];
-  onChange: (i: Partial<ItineraryItem>) => void;
-  onClose: () => void;
-  onSave: () => void;
+function Stop({ it, next, today, onEdit, onRemove }: {
+  it: ItineraryItem; next?: ItineraryItem; today: string; onEdit: () => void; onRemove: () => void;
 }) {
-  const up = (p: Partial<ItineraryItem>) => onChange({ ...item, ...p });
+  const { offline, updateItem } = useTrip();
+  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const unchecked = needsHoursCheck(it, today);
+  const facts = [it.price_text, it.people_note, it.is_optional && "선택"].filter(Boolean).join(" · ");
+
+  function toggleStamp() {
+    if (it.visited_at && !confirm("도장을 취소할까요?")) return;
+    setPressed(!it.visited_at);
+    updateItem(it.id, { visited_at: it.visited_at ? null : new Date().toISOString() });
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-ink/40">
-      <div className="w-full max-w-md rounded-t-3xl bg-paper p-4">
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
-        <h2 className="mb-3 font-round text-lg font-bold">{item.id ? "일정 수정" : "일정 추가"}</h2>
-        <div className="space-y-3">
-          <label className="block text-sm">
-            <span className="text-muted">장소</span>
-            <input className="field mt-1" value={item.place || ""} onChange={(e) => up({ place: e.target.value })} />
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block text-sm">
-              <span className="text-muted">날짜</span>
-              <input type="date" className="field mt-1" value={item.day_date || ""} onChange={(e) => up({ day_date: e.target.value })} />
-            </label>
-            <label className="block text-sm">
-              <span className="text-muted">시간</span>
-              <input className="field mt-1" placeholder="10:30" value={item.time || ""} onChange={(e) => up({ time: e.target.value })} />
-            </label>
+    <article className="py-2">
+      <div className="flex items-center gap-2">
+        <button className="flex min-h-[44px] min-w-0 flex-1 flex-wrap items-start gap-x-2 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="w-[3.1em] shrink-0 text-sm font-extrabold text-transit">{it.time || "—"}</span>
+          <span className="min-w-0 flex-1 basis-32">
+            <span className="block text-[16.5px] font-bold leading-snug">{it.place}</span>
+            {it.note && <span className={`text-sm text-muted ${open ? "block" : "line-clamp-2"}`}>{it.note}</span>}
+            {facts && <span className="block text-sm text-muted">{facts}</span>}
+            {it.booking_status !== "none" && (
+              <span className={`block text-sm font-bold ${STATUS_COLOR[it.booking_status]}`}>{BOOKING_LABEL[it.booking_status]}</span>
+            )}
+            {unchecked && <span className="block text-sm font-bold text-amber">{hoursLabel(it)}</span>}
+          </span>
+        </button>
+        <button
+          className={it.visited_at ? `shrink-0 ${pressed ? "stamp-press" : ""}` : "stamp-blank shrink-0"}
+          disabled={offline} onClick={toggleStamp}
+          aria-label={it.visited_at ? `${it.place} 도장 취소` : `${it.place} 도장 찍기`}
+        >
+          {it.visited_at ? <Stamp item={it} size={70} /> : "도장"}
+        </button>
+      </div>
+
+      {open && (
+        <div className="space-y-2 pb-2 pt-1">
+          {it.end_time && <p className="text-sm text-muted">{it.time}–{it.end_time}</p>}
+          {it.address && <p className="text-sm text-muted">{it.address}</p>}
+          <div className="flex flex-wrap gap-x-4">
+            <a className="link" href={transitUrl(placeQuery(it))} target="_blank" rel="noopener noreferrer">전철 길찾기</a>
+            <Link className="link" href={`/map?toName=${encodeURIComponent(placeQuery(it))}&useMyLocation=1`}>걸어서 가기</Link>
+            {it.links.map((l) => (
+              <a key={l.url} className="link" href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>
+            ))}
           </div>
-          <label className="block text-sm">
-            <span className="text-muted">분류</span>
-            <select className="field mt-1" value={item.category || "관광"} onChange={(e) => up({ category: e.target.value })}>
-              {PLAN_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+          <label className="flex items-center gap-3 text-sm">
+            <span className="shrink-0 text-muted">예약</span>
+            <select
+              className="field" value={it.booking_status} disabled={offline}
+              onChange={(e) => updateItem(it.id, { booking_status: e.target.value as BookingStatus })}
+            >
+              {Object.entries(BOOKING_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>
-          <label className="block text-sm">
-            <span className="text-muted">주소</span>
-            <input className="field mt-1" value={item.address || ""} onChange={(e) => up({ address: e.target.value })} />
-          </label>
-          <label className="block text-sm">
-            <span className="text-muted">메모</span>
-            <textarea className="field mt-1" rows={2} value={item.note || ""} onChange={(e) => up({ note: e.target.value })} />
-          </label>
+          {(unchecked || it.hours_checked) && (
+            <label className="flex min-h-[44px] items-center gap-3 text-sm font-bold">
+              <input
+                type="checkbox" className="h-6 w-6 accent-transit" checked={it.hours_checked} disabled={offline}
+                onChange={(e) => updateItem(it.id, { hours_checked: e.target.checked })}
+              />
+              영업시간을 확인했어요
+            </label>
+          )}
+          {!it.visited_at && it.alternatives.map((a, i) => (
+            <button key={i} className="btn-ghost w-full" disabled={offline} onClick={() => updateItem(it.id, swapAlternative(it, i))}>
+              대안으로 바꾸기: {a.name}
+            </button>
+          ))}
+          {next && <TransitConnector key={`${placeQuery(it)}>${placeQuery(next)}`} from={it} to={next} />}
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn-ghost" disabled={offline} onClick={onEdit}>수정</button>
+            <button className="btn-ghost text-torii" disabled={offline} onClick={onRemove}>삭제</button>
+          </div>
         </div>
-        <div className="mt-4 flex gap-2">
-          <button className="btn-ghost flex-1" onClick={onClose}>취소</button>
-          <button className="btn-primary flex-1" onClick={onSave} disabled={!item.place}>저장</button>
+      )}
+    </article>
+  );
+}
+
+function Sheet({ title, children, onClose, onSave, disabled }: {
+  title: string; children: React.ReactNode; onClose: () => void; onSave: () => void | Promise<void>; disabled?: boolean;
+}) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-paper p-4" role="dialog" aria-modal="true" aria-label={title}>
+        <h2 className="mb-3 text-lg font-bold">{title}</h2>
+        <div className="space-y-3">{children}</div>
+        <div className="sticky -bottom-4 -mx-4 mt-4 flex gap-2 bg-paper px-4 py-3">
+          <button className="btn-ghost flex-1" onClick={onClose} disabled={saving}>취소</button>
+          <button
+            className="btn-primary flex-1" disabled={disabled || saving}
+            onClick={async () => { setSaving(true); await onSave(); setSaving(false); }}
+          >
+            {saving ? "저장 중…" : "저장"}
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-// 포토 기록지: 장소별 사진 + AI 요약 캡션 + 직접 메모
-function ShareSheet({ itinerary, url, onClose }: { itinerary: Itinerary; url: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const [members, setMembers] = useState<{ user_id: string; role: string; username: string }[]>([]);
-  const [nickname, setNickname] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [msg, setMsg] = useState("");
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <label className="block min-w-0 text-sm"><span className="text-muted">{label}</span><span className="mt-1 block">{children}</span></label>;
+}
 
-  async function loadMembers() {
-    const { data: rows } = await supabase
-      .from("trip_members").select("user_id, role").eq("itinerary_id", itinerary.id);
-    if (!rows) return;
-    const ids = rows.map((r: any) => r.user_id);
-    const { data: profs } = await supabase.from("profiles").select("id, username").in("id", ids);
-    const nameById: Record<string, string> = {};
-    (profs || []).forEach((p: any) => { nameById[p.id] = p.username; });
-    setMembers(rows.map((r: any) => ({ ...r, username: nameById[r.user_id] || "(이름 없음)" })));
-  }
-  useEffect(() => { loadMembers(); }, []); // eslint-disable-line
-
-  async function copy() {
-    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
-  }
-
-  async function addMember() {
-    const name = nickname.trim();
-    if (!name) return;
-    setAdding(true);
-    setMsg("");
-    try {
-      // 닉네임으로 사용자 찾기
-      const { data: prof } = await supabase.from("profiles").select("id, username").ilike("username", name).maybeSingle();
-      if (!prof) { setMsg("그런 아이디를 가진 사용자가 없어요."); setAdding(false); return; }
-      const { error } = await supabase.from("trip_members")
-        .insert({ itinerary_id: itinerary.id, user_id: (prof as any).id, role: "member" });
-      if (error) {
-        setMsg(error.message.includes("duplicate") ? "이미 추가된 멤버예요." : "추가 실패: " + error.message);
-      } else {
-        setNickname("");
-        setMsg(`'${(prof as any).username}' 님을 추가했어요.`);
-        loadMembers();
-      }
-    } finally {
-      setAdding(false);
-    }
-  }
-
-  async function removeMember(uid: string) {
-    await supabase.from("trip_members").delete().eq("itinerary_id", itinerary.id).eq("user_id", uid);
-    loadMembers();
-  }
-
+function ItemSheet({ item, onChange, onClose, onSave }: {
+  item: Partial<ItineraryItem>; onChange: (i: Partial<ItineraryItem>) => void; onClose: () => void; onSave: () => Promise<void>;
+}) {
+  const up = (p: Partial<ItineraryItem>) => onChange({ ...item, ...p });
+  const text = (key: "place" | "map_query" | "address" | "price_text" | "people_note", placeholder = "") => (
+    <input className="field" placeholder={placeholder} value={item[key] || ""} onChange={(e) => up({ [key]: e.target.value })} />
+  );
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-ink/40" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-paper p-4" onClick={(e) => e.stopPropagation()}>
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line" />
-        <h2 className="mb-1 font-round text-lg font-bold">👥 함께 여행하기</h2>
-        <p className="mb-3 text-sm text-muted">
-          멤버로 추가된 사람은 ‘{itinerary.title}’의 일정과 가계부를 <b>함께 수정·추가</b>할 수 있어요.
-        </p>
-
-        {/* 멤버 추가 */}
-        <div className="flex items-center gap-2">
-          <input
-            className="field flex-1"
-            placeholder="추가할 사람의 아이디"
-            autoCapitalize="none"
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addMember()}
-          />
-          <button className="btn-primary shrink-0 text-sm" onClick={addMember} disabled={adding || !nickname.trim()}>
-            추가
-          </button>
-        </div>
-        {msg && <p className="mt-2 text-xs text-transit">{msg}</p>}
-
-        {/* 멤버 목록 */}
-        <div className="mt-3 space-y-2">
-          {members.map((m) => (
-            <div key={m.user_id} className="flex items-center gap-2 rounded-xl border border-line bg-white p-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-sm font-bold text-white">
-                {m.username[0]?.toUpperCase()}
-              </div>
-              <span className="flex-1 truncate text-sm font-medium text-ink">{m.username}</span>
-              {m.role === "owner" ? (
-                <span className="chip bg-amber/15 text-amber">소유자</span>
-              ) : (
-                <button className="text-xs text-torii" onClick={() => removeMember(m.user_id)}>내보내기</button>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* 읽기 전용 공유 링크 */}
-        <div className="mt-5 border-t border-line pt-4">
-          <p className="mb-2 text-sm font-medium text-ink">🔗 읽기 전용 링크</p>
-          <p className="mb-2 text-xs text-muted">로그인 없이 일정만 볼 수 있는 링크예요(수정 불가).</p>
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-white p-2">
-            <input className="min-w-0 flex-1 bg-transparent px-1 text-sm text-ink outline-none" readOnly value={url} />
-            <button className="btn-ghost shrink-0 px-3 py-1.5 text-xs" onClick={copy}>{copied ? "복사됨!" : "복사"}</button>
-          </div>
-        </div>
-
-        <button className="btn-ghost mt-4 w-full" onClick={onClose}>닫기</button>
+    <Sheet title={item.id ? "일정 수정" : "일정 추가"} onClose={onClose} onSave={onSave} disabled={!item.place?.trim()}>
+      <Field label="장소">{text("place")}</Field>
+      <Field label="일본어 이름 (길찾기와 보여주기에 써요)">{text("map_query", "예: 東京駅")}</Field>
+      <Field label="날짜">
+        <input type="date" className="field" value={item.day_date || ""} onChange={(e) => up({ day_date: e.target.value })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="시작"><input type="time" className="field" value={clock(item.time) || ""} onChange={(e) => up({ time: e.target.value })} /></Field>
+        <Field label="끝"><input type="time" className="field" value={clock(item.end_time) || ""} onChange={(e) => up({ end_time: e.target.value })} /></Field>
+        <Field label="분류">
+          <select className="field" value={item.category || "관광"} onChange={(e) => up({ category: e.target.value })}>
+            {PLAN_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </Field>
+        <Field label="예약">
+          <select className="field" value={item.booking_status || "none"} onChange={(e) => up({ booking_status: e.target.value as BookingStatus })}>
+            {Object.entries(BOOKING_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label="가격">{text("price_text")}</Field>
+        <Field label="인원">{text("people_note", "예: 3명")}</Field>
       </div>
-    </div>
+      <Field label="주소">{text("address")}</Field>
+      <Field label="메모">
+        <textarea className="field" rows={3} value={item.note || ""} onChange={(e) => up({ note: e.target.value })} />
+      </Field>
+      <label className="flex min-h-[44px] items-center gap-3">
+        <input type="checkbox" className="h-6 w-6 accent-transit" checked={!!item.is_optional} onChange={(e) => up({ is_optional: e.target.checked })} />
+        가도 되고 안 가도 되는 선택 일정
+      </label>
+    </Sheet>
+  );
+}
+
+function TripSheet({ trip, onClose }: { trip: Itinerary; onClose: () => void }) {
+  const { reload } = useTrip();
+  const [t, setT] = useState({
+    title: trip.title, city: trip.city || "", start: trip.start_date || "", end: trip.end_date || "",
+    lodging: trip.lodging?.name || "", lodgingQuery: trip.lodging?.map_query || "",
+  });
+  const input = (key: keyof typeof t, type = "text") => (
+    <input type={type} className="field" value={t[key]} onChange={(e) => setT({ ...t, [key]: e.target.value })} />
+  );
+  const reversed = !!t.start && !!t.end && t.end < t.start;
+  async function save() {
+    const { error } = await supabase.from("itineraries").update({
+      title: t.title.trim(), city: t.city.trim() || null, start_date: t.start || null, end_date: t.end || null,
+      lodging: t.lodging.trim() ? { ...trip.lodging, name: t.lodging.trim(), map_query: t.lodgingQuery.trim() || t.lodging.trim() } : null,
+    }).eq("id", trip.id);
+    if (error) return alert("저장하지 못했어요: " + error.message);
+    await reload();
+    onClose();
+  }
+  return (
+    <Sheet title="여행 정보 수정" onClose={onClose} onSave={save} disabled={!t.title.trim() || reversed}>
+      <Field label="여행 이름">{input("title")}</Field>
+      <Field label="도시">{input("city")}</Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="시작일">{input("start", "date")}</Field>
+        <Field label="종료일">{input("end", "date")}</Field>
+      </div>
+      {reversed && <p className="text-sm text-torii">종료일이 시작일보다 빨라요.</p>}
+      <Field label="숙소">{input("lodging")}</Field>
+      <Field label="숙소 일본어 이름">{input("lodgingQuery")}</Field>
+    </Sheet>
   );
 }
 
 export default function ItineraryPage() {
   return (
-    <Suspense fallback={<Header title="일정표" />}>
+    <Suspense fallback={null}>
       <ItineraryInner />
     </Suspense>
   );

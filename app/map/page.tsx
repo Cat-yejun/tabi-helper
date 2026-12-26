@@ -3,10 +3,14 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { loadGoogleMaps } from "@/lib/gmaps";
+import { cleanPlaceName, transitUrl } from "@/lib/trip-items";
+import { useTrip } from "@/components/TripProvider";
+import Icon from "@/components/Icon";
 import { Header, Spinner } from "@/components/ui";
 
 type Mode = "TRANSIT" | "WALKING" | "DRIVING";
-const modeLabel: Record<Mode, string> = { TRANSIT: "🚆 대중교통", WALKING: "🚶 도보", DRIVING: "🚗 자동차" };
+const modeLabel: Record<Mode, string> = { TRANSIT: "대중교통", WALKING: "도보", DRIVING: "자동차" };
+const TOKYO_STATION = { lat: 35.681236, lng: 139.767125 };
 const vehicleKo: Record<string, string> = {
   SUBWAY: "지하철", HEAVY_RAIL: "열차", COMMUTER_TRAIN: "전철", BUS: "버스",
   TRAM: "트램", RAIL: "철도", HIGH_SPEED_TRAIN: "신칸센",
@@ -25,6 +29,8 @@ type Step = {
 
 function MapInner() {
   const params = useSearchParams();
+  const { trip } = useTrip();
+  const lodging = trip?.lodging?.map_query || trip?.lodging?.name || trip?.city;
   const mapRef = useRef<HTMLDivElement>(null);
   const mapObj = useRef<any>(null);
   const renderer = useRef<any>(null);
@@ -49,24 +55,14 @@ function MapInner() {
     });
   }
 
-  // 일정 항목 이름 정제: "삿포로역 → 오타루역 (JR 이동)" 처럼 이동을 나타내는 항목 처리
-  // 화살표가 있으면 마지막(도착) 부분만, 괄호 보충설명은 제거
-  function cleanPlace(name: string): string {
-    let s = name;
-    if (s.includes("→")) s = s.split("→").pop() || s; // 도착지만
-    if (s.includes("->")) s = s.split("->").pop() || s;
-    s = s.replace(/\([^)]*\)/g, ""); // 괄호 설명 제거
-    return s.trim();
-  }
-
   // 지도 초기화 + 쿼리 파라미터(일정 연계) 처리
   useEffect(() => {
     // 좌표(to/from) 또는 장소이름(toName/fromName) 중 들어온 값을 사용. 이름이 더 정확.
     const toRaw = params.get("toName") || params.get("to") || "";
     const fromRaw = params.get("fromName") || params.get("from") || "";
     // 이름 파라미터는 정제, 좌표는 그대로
-    const to = params.get("toName") ? cleanPlace(toRaw) : toRaw;
-    const from = params.get("fromName") ? cleanPlace(fromRaw) : fromRaw;
+    const to = params.get("toName") ? cleanPlaceName(toRaw) : toRaw;
+    const from = params.get("fromName") ? cleanPlaceName(fromRaw) : fromRaw;
     const useMine = params.get("useMyLocation") === "1"; // 현재 위치 출발
 
     if (to) setDestination(to);
@@ -75,7 +71,7 @@ function MapInner() {
     loadGoogleMaps()
       .then(async (g) => {
         mapObj.current = new g.maps.Map(mapRef.current!, {
-          center: { lat: 43.0618, lng: 141.3545 }, // 삿포로역
+          center: TOKYO_STATION,
           zoom: 12,
           disableDefaultUI: true,
           zoomControl: true,
@@ -97,6 +93,15 @@ function MapInner() {
       })
       .catch((e) => setErr(e.message));
   }, []); // eslint-disable-line
+
+  // 경로를 찾기 전에는 숙소를 가운데에 둔다. 숙소를 못 찾으면 도쿄역 그대로
+  const routed = useRef(false);
+  useEffect(() => {
+    if (!ready || !lodging) return;
+    new google.maps.Geocoder().geocode({ address: lodging, region: "jp" }, (results, status) => {
+      if (status === "OK" && results?.[0] && !routed.current) mapObj.current.setCenter(results[0].geometry.location);
+    });
+  }, [ready, lodging]);
 
   async function useMyLocation() {
     try {
@@ -135,7 +140,6 @@ function MapInner() {
         travelMode: g.maps.TravelMode[modeVal],
         provideRouteAlternatives: true,
       };
-      console.log("Directions request:", JSON.stringify({ origin, destination: destVal, mode: modeVal }));
 
       // 콜백 방식으로 status 를 정확히 읽음 (Promise 거부에 의존하지 않음)
       const { result, status } = await new Promise<{ result: any; status: string }>((resolve) => {
@@ -156,6 +160,7 @@ function MapInner() {
         return;
       }
 
+      routed.current = true;
       renderer.current.setDirections(result);
       const leg = result.routes[0].legs[0];
       setSummary({
@@ -199,19 +204,19 @@ function MapInner() {
 
       <div ref={mapRef} className="h-56 w-full bg-line" />
 
-      <div className="space-y-3 p-4">
+      <div className="min-h-[60dvh] space-y-3 bg-paper p-4">
         {!ready && !err && <Spinner label="지도 불러오는 중…" />}
         {err && <p className="rounded-xl bg-torii/10 p-3 text-sm text-torii">{err}</p>}
 
         <div className="card space-y-2 p-3">
           <div className="flex items-center gap-2">
-            <span className="w-12 text-xs text-muted">출발</span>
+            <span className="w-12 shrink-0 text-xs text-muted">출발</span>
             <input className="field" placeholder="출발지 (비우면 현재 지도 중심)" value={origin} onChange={(e) => setOrigin(e.target.value)} />
-            <button className="btn-ghost shrink-0 px-3 text-xs" onClick={useMyLocation}>📍</button>
+            <button className="btn-ghost shrink-0 px-3 text-xs" onClick={useMyLocation} aria-label="현재 위치에서 출발"><Icon name="pin" /></button>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-12 text-xs text-muted">도착</span>
-            <input className="field" placeholder="도착지 (예: 札幌駅, 오타루 운하)" value={destination} onChange={(e) => setDestination(e.target.value)} />
+            <span className="w-12 shrink-0 text-xs text-muted">도착</span>
+            <input className="field" placeholder="도착지 (예: 東京駅)" value={destination} onChange={(e) => setDestination(e.target.value)} />
           </div>
         </div>
 
@@ -235,16 +240,16 @@ function MapInner() {
         {mode === "TRANSIT" ? (
           <div className="space-y-2">
             <div className="rounded-xl bg-amber/10 p-3 text-sm text-ink">
-              🚆 일본 대중교통(전철·버스)은 구글 지도 앱에서 가장 정확하게 볼 수 있어요. 아래 버튼을 누르면 출발·도착이 채워진 채로 열려요.
+              일본 대중교통(전철·버스)은 구글 지도 앱에서 가장 정확하게 볼 수 있어요. 아래 버튼을 누르면 출발·도착이 채워진 채로 열려요.
             </div>
             {destination.trim() && (
               <a
                 className="btn-primary block w-full text-center"
-                href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin.trim() || "")}&destination=${encodeURIComponent(destination.trim())}&travelmode=transit`}
+                href={origin.trim() ? `${transitUrl(destination.trim())}&origin=${encodeURIComponent(origin.trim())}` : transitUrl(destination.trim())}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                🗺️ 구글 지도에서 대중교통 보기
+                구글 지도에서 대중교통 보기
               </a>
             )}
           </div>
@@ -260,7 +265,7 @@ function MapInner() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                🗺️ 구글 지도 앱에서 열기
+                구글 지도 앱에서 열기
               </a>
             )}
           </>
@@ -270,16 +275,16 @@ function MapInner() {
           <div className="card flex items-center justify-around p-3 text-center">
             <div>
               <p className="text-xs text-muted">소요</p>
-              <p className="font-round font-bold text-ink">{summary.duration}</p>
+              <p className="font-bold text-ink">{summary.duration}</p>
             </div>
             <div>
               <p className="text-xs text-muted">거리</p>
-              <p className="font-round font-bold text-ink">{summary.distance}</p>
+              <p className="font-bold text-ink">{summary.distance}</p>
             </div>
             {summary.fare && (
               <div>
                 <p className="text-xs text-muted">요금</p>
-                <p className="font-round font-bold text-ink">{summary.fare}</p>
+                <p className="font-bold text-ink">{summary.fare}</p>
               </div>
             )}
           </div>
@@ -306,7 +311,7 @@ function MapInner() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <span className="text-lg">{s.mode === "WALKING" ? "🚶" : "🚗"}</span>
+                <span className="shrink-0 text-xs font-bold text-transit">{s.mode === "WALKING" ? "도보" : "차"}</span>
                 <div className="flex-1">
                   <p className="text-sm text-ink">{s.text}</p>
                   <p className="text-xs text-muted">{s.distance} · {s.duration}</p>
@@ -322,7 +327,7 @@ function MapInner() {
 
 export default function MapPage() {
   return (
-    <Suspense fallback={<Header title="길찾기" />}>
+    <Suspense fallback={null}>
       <MapInner />
     </Suspense>
   );

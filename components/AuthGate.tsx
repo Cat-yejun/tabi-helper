@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { supabase, signUpUsername, signInUsername } from "@/lib/supabase";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { supabase, storedUser, signUpUsername, signInUsername } from "@/lib/supabase";
+import { clearBundles } from "@/lib/offline";
+import { EMBLEM } from "@/lib/embroidery";
+import TripProvider, { OfflineBanner } from "@/components/TripProvider";
+import Nav from "@/components/Nav";
+import { CoverSeam } from "@/components/Cover";
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -16,12 +22,23 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
+    // 저장된 로그인으로 바로 연다. 오프라인이라 토큰을 갱신하지 못해도 로그인 화면으로 보내지 않는다
+    const saved = storedUser();
+    if (saved) {
+      setUser(saved);
+      setLoading(false);
+    }
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (data.session) setUser(data.session.user);
+      else if (!(error && isAuthRetryableFetchError(error)) && !storedUser()) setUser(null);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      setUser(session?.user ?? null);
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session) setUser((u) => (u?.id === session.user.id ? u : session.user));
+      else if (event === "SIGNED_OUT") {
+        setUser(null);
+        clearBundles();
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -55,23 +72,34 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <span className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-transit border-t-transparent" />
+        <span className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-gold border-t-transparent" />
       </div>
     );
   }
 
-  if (user) return <>{children}</>;
+  if (user)
+    return (
+      <TripProvider key={user.id} userId={user.id}>
+        <div className="flex min-h-dvh flex-col">
+          <OfflineBanner />
+          <main className="flex-1">{children}</main>
+          <Nav />
+        </div>
+      </TripProvider>
+    );
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-6">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <p className="font-round text-5xl font-extrabold text-ink">旅</p>
-          <h1 className="mt-2 font-round text-2xl font-extrabold text-ink">Tabi</h1>
-          <p className="mt-1 text-sm text-muted">일본 여행 도우미</p>
+    <div className="relative flex min-h-dvh flex-col items-center justify-center px-9 py-10">
+      <CoverSeam />
+      <div className="relative w-full max-w-sm">
+        <div className="mb-6 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={EMBLEM} alt="" className="mx-auto w-28" />
+          <h1 className="cover-title mt-3 text-3xl">여행권</h1>
+          <p className="cover-en">TABI PASS</p>
         </div>
 
-        <div className="card p-6">
+        <div className="rounded-2xl bg-paper p-5">
           <div className="mb-4 flex gap-2">
             <button
               onClick={() => { setMode("login"); setErr(""); }}
@@ -110,8 +138,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           </label>
 
           {err && <p className="mt-2 text-sm text-torii">{err}</p>}
-          <button className="btn-primary mt-4 w-full" onClick={submit} disabled={busy || !username.trim() || !password}>
-            {busy ? "처리 중…" : mode === "signup" ? "가입하고 시작하기" : "로그인"}
+          <button className="stitch mt-4" onClick={submit} disabled={busy || !username.trim() || !password}>
+            <span>{busy ? "처리 중…" : mode === "signup" ? "가입하고 시작하기" : "로그인"}</span>
           </button>
           <p className="mt-3 text-center text-xs text-muted">
             이메일 없이 아이디만으로 가입돼요. 비밀번호를 잊으면 복구할 수 없으니 잘 기억해 주세요.

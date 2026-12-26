@@ -1,108 +1,194 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
-import type { Expense, ItineraryItem } from "@/lib/types";
-import { Header } from "@/components/ui";
+import Checklist from "@/components/Checklist";
+import Cover from "@/components/Cover";
+import NoTrip from "@/components/NoTrip";
+import Passport, { DayTabs } from "@/components/Passport";
+import ShowJapanese from "@/components/ShowJapanese";
+import Stamp from "@/components/Stamp";
+import { useTokyoNow, useTrip } from "@/components/TripProvider";
+import { daysBetween, formatDay } from "@/lib/date";
+import { patchFor } from "@/lib/embroidery";
+import { formatTotal } from "@/lib/money";
+import { pickNowNext, type NowNext } from "@/lib/now-next";
+import { readLocal, writeLocal } from "@/lib/storage";
+import { hoursLabel, needsHoursCheck, placeQuery, swapAlternative, transitUrl } from "@/lib/trip-items";
+import { tripDays } from "@/lib/trips";
+import type { Itinerary, ItineraryItem } from "@/lib/types";
 
-export default function Home() {
-  const [spent, setSpent] = useState(0);
-  const [count, setCount] = useState(0);
-  const [next, setNext] = useState<ItineraryItem[]>([]);
+const CITY_CODE: Record<string, string> = { 도쿄: "TOKYO", 삿포로: "SAPPORO", 오사카: "OSAKA", 교토: "KYOTO", 후쿠오카: "FUKUOKA", 오키나와: "OKINAWA" };
 
-  useEffect(() => {
-    (async () => {
-      const { data: exp } = await supabase.from("expenses").select("total");
-      if (exp) {
-        setCount(exp.length);
-        setSpent(exp.reduce((s, e: Pick<Expense, "total">) => s + (e.total || 0), 0));
-      }
-      const today = new Date().toISOString().slice(0, 10);
-      const { data: items } = await supabase
-        .from("itinerary_items")
-        .select("*")
-        .gte("day_date", today)
-        .order("day_date")
-        .order("sort_order")
-        .limit(4);
-      if (items) setNext(items as ItineraryItem[]);
-    })();
-  }, []);
+// 여권 아래쪽 줄처럼 보이는 장식. 항공편 시각만 쓰고 개인 정보는 넣지 않는다
+function mrz(trip: Itinerary): string {
+  const leg = (f?: { date?: string; time?: string; airport?: string }) =>
+    f?.date ? `${f.date.slice(2).replaceAll("-", "")}<${f.airport || ""}${(f.time || "").replace(":", "")}` : "";
+  const line = (s: string) => s.padEnd(44, "<");
+  const legs = [leg(trip.flights?.arrive), leg(trip.flights?.depart)].filter(Boolean).join("<<");
+  return `${line(`P<TABI<<${CITY_CODE[trip.city || ""] || "JAPAN"}<TRIP`)}\n${line(legs || (trip.start_date || "").slice(2).replaceAll("-", ""))}`;
+}
 
-  const actions = [
-    { href: "/expenses?new=1", label: "영수증 찍기", icon: "📷", tone: "bg-torii" },
-    { href: "/itinerary?new=1", label: "일정 만들기", icon: "✦", tone: "bg-transit" },
-    { href: "/translate", label: "번역하기", icon: "あ", tone: "bg-amber" },
-    { href: "/assistant", label: "비서에게 묻기", icon: "💬", tone: "bg-ink" },
-  ];
+const COVER_KEY = "tabi:cover";
+const FOLD_KEY = "tabi:fold";
+
+export default function TodayPage() {
+  const { trip, data } = useTrip();
+  const now = useTokyoNow();
+  const [coverSeen, setCoverSeen] = useState(true);
+  const [folded, setFolded] = useState(false);
+  const foldValue = `${trip?.id}:${now.date}`;
+
+  useEffect(() => { setCoverSeen(readLocal(COVER_KEY) === "1"); }, []);
+  useEffect(() => { setFolded(readLocal(FOLD_KEY) === foldValue); }, [foldValue]);
+
+  if (!trip) return <NoTrip title="오늘" />;
+
+  const last = trip.end_date || trip.start_date;
+  const inTrip = !!trip.start_date && trip.start_date <= now.date && now.date <= last!;
+  const days = tripDays(trip, data.items);
+  const dayIndex = Math.max(0, days.indexOf(now.date));
+  const patch = patchFor(dayIndex, trip.city);
+  const pick = pickNowNext(data.items, trip.start_date, now, folded);
+  const optional = data.items.filter((x) => x.day_date === now.date && x.is_optional && !x.visited_at);
+  const untilStart = trip.start_date ? daysBetween(now.date, trip.start_date) : 0;
+
+  function fold(on: boolean) {
+    setFolded(on);
+    writeLocal(FOLD_KEY, on ? foldValue : null);
+  }
 
   return (
     <>
-      <Header
-        title="Tabi"
-        subtitle="일본 여행 도우미"
-        right={
-          <Link href="/account" className="text-xs text-muted">
-            내 정보
-          </Link>
+      {!coverSeen && !inTrip && (
+        <Cover trip={trip} people={data.people.length} onOpen={() => { setCoverSeen(true); writeLocal(COVER_KEY, "1"); }} />
+      )}
+      <Passport
+        tone={dayIndex}
+        no={2}
+        tabs={days.length > 0 && <DayTabs days={days} current={now.date} />}
+        top={
+          <>
+            <h1 className="cap">여행자 정보</h1>
+            <div className="mt-3 flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={patch.src} alt={patch.alt} className="patch w-[34%] max-w-[122px]" />
+              <dl className="facts min-w-0 flex-1">
+                <div className="wide"><dt>여행</dt><dd>{trip.title}</dd></div>
+                {trip.lodging?.name && <div className="wide"><dt>숙소</dt><dd>{trip.lodging.name}</dd></div>}
+                <div><dt>오늘</dt><dd>{untilStart > 0 ? `D-${untilStart}` : inTrip ? `${1 - untilStart}일째` : "다녀옴"}</dd></div>
+                <div><dt>쓴 돈</dt><dd>{formatTotal(data.spend.filter((e) => e.purchase_date === now.date))}</dd></div>
+              </dl>
+            </div>
+            <div className="mrz" aria-hidden="true">{mrz(trip)}</div>
+          </>
+        }
+        bottom={
+          <>
+            {pick.kind === "before" ? (
+              <Before untilStart={untilStart} today={now.date} startDate={trip.start_date!} />
+            ) : pick.kind === "after" ? (
+              <>
+                <p className="cap">지금 갈 곳</p>
+                <h2 className="mt-3 text-[27px] font-extrabold leading-tight">남은 일정이 없어요</h2>
+                <Link className="stitch mt-5" href="/stamps"><span>도장 모음 보기</span></Link>
+              </>
+            ) : (
+              <Now pick={pick} today={now.date} />
+            )}
+            {inTrip && optional.length > 0 && (
+              <button className="link mt-3" onClick={() => fold(!folded)}>
+                {folded ? `접어 둔 일정 ${optional.length}개 다시 보기` : "오늘은 여기까지 (선택 일정 접기)"}
+              </button>
+            )}
+          </>
         }
       />
-      <div className="space-y-5 p-4">
-        {/* 지출 요약 */}
-        <Link href="/expenses" className="card block overflow-hidden p-0">
-          <div className="bg-ink p-5 text-white">
-            <p className="text-xs opacity-70">이번 여행 총 지출</p>
-            <p className="mt-1 font-round text-3xl font-extrabold">
-              ¥{Math.round(spent).toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs opacity-70">영수증 {count}건 기록됨 · KRW 약 ₩{Math.round(spent * 9.3).toLocaleString()}</p>
-          </div>
-        </Link>
+    </>
+  );
+}
 
-        {/* 빠른 실행 */}
-        <div className="grid grid-cols-2 gap-3">
-          {actions.map((a) => (
-            <Link
-              key={a.href}
-              href={a.href}
-              className={`${a.tone} flex items-center gap-2 rounded-2xl p-4 text-white shadow-soft active:scale-[0.98]`}
-            >
-              <span className="text-xl">{a.icon}</span>
-              <span className="font-medium">{a.label}</span>
-            </Link>
-          ))}
-        </div>
+function Before({ untilStart, today, startDate }: { untilStart: number; today: string; startDate: string }) {
+  const { data } = useTrip();
+  const left = data.checklist.filter((c) => !c.done);
+  return (
+    <>
+      <p className="cap">출발까지</p>
+      <h2 className="mt-2 text-[27px] font-extrabold leading-tight">{untilStart === 1 ? "내일 떠나요" : `${untilStart}일 남았어요`}</h2>
+      <p className="text-muted">{formatDay(startDate)}</p>
+      <Link className="stitch mt-4" href="/itinerary"><span>일정 펼쳐 보기</span></Link>
+      {data.checklist.length > 0 && (
+        <>
+          <h3 className="cap mt-6">남은 준비 {left.length}개</h3>
+          {left.length ? <Checklist items={left} today={today} /> : <p className="mt-2">준비를 모두 마쳤어요.</p>}
+        </>
+      )}
+    </>
+  );
+}
 
-        {/* 다가오는 일정 */}
-        <section>
-          <div className="mb-2 flex items-center justify-between px-1">
-            <h2 className="font-round font-bold text-ink">다가오는 일정</h2>
-            <Link href="/itinerary" className="text-sm text-transit">
-              전체 보기
-            </Link>
-          </div>
-          {next.length === 0 ? (
-            <div className="card p-5 text-center text-sm text-muted">
-              아직 일정이 없어요. <Link href="/itinerary?new=1" className="text-transit">만들러 가기</Link>
-            </div>
-          ) : (
-            <div className="card divide-y divide-line">
-              {next.map((it) => (
-                <div key={it.id} className="flex items-center gap-3 p-3">
-                  <span className="w-12 shrink-0 text-sm font-medium text-transit">
-                    {it.time || "—"}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-ink">{it.place}</p>
-                    <p className="text-xs text-muted">{it.day_date}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+function Now({ pick, today }: { pick: Extract<NowNext, { item: ItineraryItem }>; today: string }) {
+  const { offline, updateItem } = useTrip();
+  const [showing, setShowing] = useState(false);
+  const [stamped, setStamped] = useState<ItineraryItem | null>(null);
+  const { item } = pick;
+  const following = pick.kind === "tomorrow" ? null : pick.following;
+  const query = placeQuery(item);
+
+  useEffect(() => {
+    if (!stamped) return;
+    const id = setTimeout(() => setStamped(null), 1100);
+    return () => clearTimeout(id);
+  }, [stamped]);
+
+  const time = item.time ? `${item.time}${item.end_time ? `–${item.end_time}` : ""}` : "";
+  const when =
+    pick.kind === "now" ? `지금 · ${time}`
+    : pick.kind === "next" ? (item.time ? (item.category === "이동" ? `다음 · ${time}` : `${item.time}까지 도착`) : "시간 나는 대로")
+    : `${daysBetween(today, item.day_date!) === 1 ? "내일" : formatDay(item.day_date!)} ${time}`;
+
+  function stamp() {
+    const visited_at = new Date().toISOString();
+    setStamped({ ...item, visited_at });
+    updateItem(item.id, { visited_at });
+  }
+
+  return (
+    <>
+      <p className="cap">{pick.kind === "tomorrow" ? "오늘 일정은 끝났어요" : pick.kind === "now" ? "지금 갈 곳" : "다음 갈 곳"}</p>
+      <p className="mt-3 font-extrabold text-torii">{when}</p>
+      <h2 className="mb-1 mt-0.5 text-[27px] font-extrabold leading-tight">{item.place}</h2>
+      {query !== item.place && <p lang="ja" className="text-muted">{query}</p>}
+      {item.note && <p className="text-muted">{item.note}</p>}
+      {(item.price_text || item.people_note) && (
+        <p className="text-muted">{[item.price_text, item.people_note].filter(Boolean).join(" · ")}</p>
+      )}
+      {item.booking_status === "needed" && <p className="font-bold text-torii">아직 예약 전이에요</p>}
+
+      <a className="stitch mt-4" href={transitUrl(query)} target="_blank" rel="noopener noreferrer"><span>전철 길찾기</span></a>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="btn-ghost flex-1 basis-32 px-2" onClick={() => setShowing(true)}>일본어로 보여주기</button>
+        {pick.kind !== "tomorrow" && (
+          <button className="btn-ghost flex-1 basis-32 px-2" onClick={stamp} disabled={offline}>도장 찍기</button>
+        )}
+        {!item.visited_at && item.alternatives.map((a, i) => (
+          <button key={i} className="btn-ghost basis-full" disabled={offline} onClick={() => updateItem(item.id, swapAlternative(item, i))}>
+            대안으로 바꾸기: {a.name}
+          </button>
+        ))}
       </div>
+
+      {needsHoursCheck(item, today) && <p className="notice mt-4">{hoursLabel(item)}이에요. 가기 전에 영업시간을 확인해 주세요.</p>}
+      {following && <p className="memo mt-5">다음은 {following.time ? `${following.time} ` : ""}{following.place}</p>}
+
+      {showing && <ShowJapanese query={query} onClose={() => setShowing(false)} />}
+      {stamped && createPortal(
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center" role="status">
+          <div className="stamp-press rounded-full bg-paper/80 p-4"><Stamp item={stamped} size={220} /></div>
+        </div>,
+        document.body
+      )}
     </>
   );
 }

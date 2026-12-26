@@ -3,18 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import type { ChatMessage, Conversation } from "@/lib/types";
+import { apiPost } from "@/lib/api";
+import { useTrip } from "@/components/TripProvider";
+import Icon from "@/components/Icon";
 import { Header } from "@/components/ui";
 import Markdown from "@/components/Markdown";
 import { fileToResizedDataUrl } from "@/lib/image";
 
-const SUGGESTIONS = [
-  "삿포로역에서 오타루 가는 법",
-  "근처 라멘 맛집 추천해줘",
+const suggestions = (city: string) => [
+  `${city}에서 전철 탈 때 알아둘 것`,
+  "근처에서 먹을 만한 음식 추천해줘",
   "편의점에서 쓸 일본어 알려줘",
-  "지금 환율이면 1만엔이 얼마야?",
+  "식당에서 인원수 말하는 법",
 ];
 
 export default function AssistantPage() {
+  const { trip, offline } = useTrip();
+  const city = trip?.city || "일본";
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -96,23 +101,17 @@ export default function AssistantPage() {
       // DB엔 텍스트만 저장(이미지 용량 큼). 사진 첨부 표시만 남김
       await supabase.from("chat_messages").insert({
         role: "user",
-        content: (image ? "📷 (사진) " : "") + (content || "이 사진에 대해 설명해줘."),
+        content: (image ? "(사진) " : "") + (content || "이 사진에 대해 설명해줘."),
         conversation_id: convId,
       });
 
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: next.map((m) => ({ role: m.role, content: m.content, image: m.image || null })),
-          city: "삿포로",
-        }),
+      const { reply: answer } = await apiPost<{ reply: string }>("/api/chat", {
+        messages: next.map((m) => ({ role: m.role, content: m.content, image: m.image || null })),
+        city,
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error);
-      const reply: ChatMessage = { role: "assistant", content: json.reply };
+      const reply: ChatMessage = { role: "assistant", content: answer };
       setMessages([...next, reply]);
-      await supabase.from("chat_messages").insert({ role: "assistant", content: json.reply, conversation_id: convId });
+      await supabase.from("chat_messages").insert({ role: "assistant", content: answer, conversation_id: convId });
       await supabase.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
       loadConversations();
     } catch (err: any) {
@@ -130,14 +129,14 @@ export default function AssistantPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-[calc(100dvh-var(--nav)-var(--safe))] flex-col bg-paper">
       <Header
         title="여행 비서"
         subtitle={activeId ? conversations.find((c) => c.id === activeId)?.title : "새 대화"}
         right={
           <div className="flex items-center gap-3">
-            <button className="text-xs text-transit" onClick={newConversation}>+ 새 대화</button>
-            <button className="text-xs text-muted" onClick={() => setDrawer(true)}>대화목록</button>
+            <button className="min-h-[44px] text-sm font-bold" onClick={newConversation}>새 대화</button>
+            <button className="min-h-[44px] text-sm font-bold" onClick={() => setDrawer(true)}>대화 목록</button>
           </div>
         }
       />
@@ -148,7 +147,7 @@ export default function AssistantPage() {
             <div className="card p-4 text-sm text-muted">
               안녕하세요! 교통·맛집·일본어·환율 등 여행 중 궁금한 걸 편하게 물어보세요.
             </div>
-            {SUGGESTIONS.map((s) => (
+            {suggestions(city).map((s) => (
               <button key={s} className="btn-ghost w-full text-left text-sm" onClick={() => send(s)}>
                 {s}
               </button>
@@ -186,7 +185,7 @@ export default function AssistantPage() {
         <div ref={endRef} />
       </div>
 
-      <div className="sticky bottom-16 border-t border-line bg-paper p-3">
+      <div className="border-t border-line bg-paper p-3">
         {pendingImage && (
           <div className="mb-2 flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -200,14 +199,14 @@ export default function AssistantPage() {
             className="btn-ghost shrink-0 px-3"
             onClick={() => imgRef.current?.click()}
             disabled={loading}
-            title="사진 첨부"
+            aria-label="사진 첨부"
           >
-            📷
+            <Icon name="camera" />
           </button>
           <textarea
             className="field max-h-28 flex-1 resize-none"
             rows={1}
-            placeholder={pendingImage ? "사진에 대해 물어보세요…" : "메시지 입력…"}
+            placeholder={offline ? "인터넷에 연결되면 물어볼 수 있어요" : pendingImage ? "사진에 대해 물어보세요…" : "메시지 입력…"}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -222,7 +221,7 @@ export default function AssistantPage() {
           <button
             className="btn-primary px-4"
             onClick={() => { const img = pendingImage; setPendingImage(null); send(input, img); }}
-            disabled={loading || (!input.trim() && !pendingImage)}
+            disabled={loading || offline || (!input.trim() && !pendingImage)}
           >
             전송
           </button>
@@ -234,10 +233,10 @@ export default function AssistantPage() {
         <div className="fixed inset-0 z-50 flex bg-ink/40" onClick={() => setDrawer(false)}>
           <div className="ml-auto flex h-full w-72 max-w-[80%] flex-col bg-paper p-4" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-round text-lg font-bold">대화 목록</h2>
+              <h2 className="text-lg font-bold">대화 목록</h2>
               <button className="text-sm text-muted" onClick={() => setDrawer(false)}>닫기</button>
             </div>
-            <button className="btn-accent mb-3 w-full text-sm" onClick={newConversation}>+ 새 대화 시작</button>
+            <button className="btn-accent mb-3 w-full text-sm" onClick={newConversation}>새 대화 시작</button>
             <div className="flex-1 space-y-2 overflow-y-auto">
               {conversations.length === 0 && <p className="text-sm text-muted">아직 대화가 없어요.</p>}
               {conversations.map((c) => (
