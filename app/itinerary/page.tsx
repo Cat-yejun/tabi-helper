@@ -8,6 +8,7 @@ import Icon from "@/components/Icon";
 import NoTrip from "@/components/NoTrip";
 import Passport, { DayTabs, UNDATED } from "@/components/Passport";
 import PlacePhoto from "@/components/PlacePhoto";
+import RouteMap from "@/components/RouteMap";
 import StampSpot from "@/components/StampSpot";
 import TripPicker from "@/components/TripPicker";
 import { useTokyoNow, useTrip } from "@/components/TripProvider";
@@ -18,13 +19,16 @@ import { dataUrlToFile, fileToResizedDataUrl } from "@/lib/image";
 import { supabase, uploadPhoto } from "@/lib/supabase";
 import { Field, Lightbox, Sheet } from "@/components/ui";
 import { BOOKING_LABEL, dayTitle, mapUrl, needsHoursCheck, placeQuery, swapAlternative, takesBooking, transitUrl } from "@/lib/trip-items";
+import { phasesOf, routeStops, timeLeft, type Phase } from "@/lib/route";
+import { FOLD_KEY, readLocal } from "@/lib/storage";
 import { tripDays } from "@/lib/trips";
 import { PLAN_CATEGORIES, type BookingStatus, type Itinerary, type ItineraryItem } from "@/lib/types";
 
 function ItineraryInner() {
   const params = useSearchParams();
   const { trip, data, offline, selectTrip, reload, updateItem } = useTrip();
-  const today = useTokyoNow().date;
+  const now = useTokyoNow();
+  const today = now.date;
   const [picked, setPicked] = useState<string | null>(params.get("day"));
   const [showAI, setShowAI] = useState(params.get("new") === "1");
   const [editing, setEditing] = useState<Partial<ItineraryItem> | null>(null);
@@ -52,6 +56,10 @@ function ItineraryInner() {
   const list = byDay[day] || [];
   const patch = patchFor(index, trip.city);
   const theme = trip.day_themes?.[day];
+  const phases = phasesOf(list, day, trip.start_date, now, readLocal(FOLD_KEY) === `${trip.id}:${today}`);
+  const numbers = new Map(routeStops(list).map((x, i) => [x.id, i + 1]));
+  const left = timeLeft(list, phases, now);
+  const focus = list.find((x) => phases.get(x.id) === "now") ?? list.find((x) => phases.get(x.id) === "next");
   // "3명", "여기부터 4명"처럼 인원수로 끝나는 메모만 센다
   const counts = list.flatMap((x) => {
     const n = x.people_note?.match(/(\d+)명$/)?.[1];
@@ -144,15 +152,25 @@ function ItineraryInner() {
               <img src={patch.src} alt={patch.alt} className="patch w-[28%] max-w-[104px]" />
             </div>
             {theme?.route && <p className="mt-3 rounded-lg bg-transit/[0.08] px-3 py-2 text-[14px] leading-relaxed text-transit">{theme.route}</p>}
+            {focus && (
+              <button
+                className="mt-3 w-full rounded-lg bg-torii/[0.08] px-3 py-2 text-left"
+                onClick={() => document.getElementById(`stop-${focus.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+              >
+                <span className="font-bold text-torii">{phases.get(focus.id) === "now" ? "지금" : "다음"} {focus.time} {focus.place}</span>
+                {left && <span className="block text-[14px] text-muted">{phases.get(focus.id) === "now" ? `${left} 남았어요` : `${left} 뒤에 시작해요`}</span>}
+              </button>
+            )}
           </>
         }
         bottom={
           <>
             {list.length === 0 && <p className="text-muted">이날은 아직 일정이 없어요.</p>}
+            <RouteMap list={list} phases={phases} />
             <div>
               {list.map((it, i) => (
                 <Stop
-                  key={it.id} it={it} last={i === list.length - 1}
+                  key={it.id} it={it} last={i === list.length - 1} phase={phases.get(it.id)!} number={numbers.get(it.id)} left={left}
                   onZoom={setZoomed} onEdit={() => setEditing(it)}
                 />
               ))}
@@ -199,8 +217,8 @@ const STATUS_COLOR: Record<BookingStatus, string> = {
 };
 
 // 시간, 동그라미, 다음 일정까지 이어지는 세로선. 가볼 곳의 동그라미는 도장 자리다
-function Stop({ it, last, onZoom, onEdit }: {
-  it: ItineraryItem; last: boolean; onZoom: (url: string) => void; onEdit: () => void;
+function Stop({ it, last, phase, number, left, onZoom, onEdit }: {
+  it: ItineraryItem; last: boolean; phase: Phase; number?: number; left: string; onZoom: (url: string) => void; onEdit: () => void;
 }) {
   const { offline, updateItem } = useTrip();
   const move = it.category === "이동";
@@ -214,9 +232,9 @@ function Stop({ it, last, onZoom, onEdit }: {
   }
 
   return (
-    <article className="flex gap-3">
+    <article id={`stop-${it.id}`} className="flex gap-3" aria-current={phase === "now" ? "step" : undefined}>
       <div className="flex w-12 shrink-0 flex-col items-center gap-1.5">
-        <span className="text-[13px] font-medium leading-6 text-muted">{it.time || "미정"}</span>
+        <span className={`text-[13px] leading-6 ${phase === "now" ? "font-bold text-torii" : "font-medium text-muted"}`}>{it.time || "미정"}</span>
         {move
           ? <span className={`h-3 w-3 shrink-0 rounded-full border-2 border-transit ${it.visited_at ? "bg-transit" : "bg-paper"}`} />
           : <StampSpot item={it} size={48} disabled={offline} onToggle={toggleVisited} />}
@@ -224,12 +242,18 @@ function Stop({ it, last, onZoom, onEdit }: {
       </div>
 
       <div className="min-w-0 flex-1 pb-6">
+      <div className={phase === "now" ? "-mx-2 -mt-2 flow-root rounded-xl bg-torii/[0.05] p-2 pb-3 ring-2 ring-torii" : "flow-root"}>
         {it.photo_url && (
           <button className="float-right mb-1 ml-3" aria-label={`${it.place} 사진 크게 보기`} onClick={() => onZoom(it.photo_url!)}>
             <PlacePhoto src={it.photo_url} className={`h-[64px] w-[80px] ${it.visited_at ? "opacity-60" : ""}`} />
           </button>
         )}
-        <h2 className={`text-base leading-6 ${move ? "font-medium" : "font-bold"} ${it.visited_at ? "text-muted" : ""}`}>{it.place}</h2>
+        <h2 className={`text-base leading-6 ${move ? "font-medium" : "font-bold"} ${phase === "past" ? "text-muted" : ""}`}>
+          {number && <span className={`pin-no pin-${phase}`}>{number}</span>}
+          {it.place}
+        </h2>
+        {phase === "now" && <p className="text-[14px] font-bold text-torii">지금{left && `, ${left} 남음`}</p>}
+        {phase === "next" && <p className="text-[14px] font-bold text-amber">다음 일정</p>}
         {it.note && <p className="mt-0.5 text-[14px] leading-relaxed text-muted">{it.note}</p>}
         {it.address && <p className="text-[14px] text-muted">{it.address}</p>}
         {(facts.length > 0 || it.booking_status !== "none") && (
@@ -259,6 +283,7 @@ function Stop({ it, last, onZoom, onEdit }: {
             고치기
           </button>
         </div>
+      </div>
       </div>
     </article>
   );

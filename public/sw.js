@@ -74,6 +74,20 @@ async function cacheFirst(request) {
   return res;
 }
 
+// 지도 설명 파일은 온라인이면 최신, 끊기면 저장한 것
+async function networkFirst(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(request);
+    if (res.ok) cache.put(request, res.clone());
+    return res;
+  } catch (e) {
+    const hit = await cache.match(request, { ignoreVary: true });
+    if (hit) return hit;
+    throw e;
+  }
+}
+
 // 온라인이면 늘 최신 화면. 끊겼거나 너무 느리면 저장한 화면
 async function page(request, path) {
   const cache = await caches.open(CACHE);
@@ -89,6 +103,9 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   // 일정에 붙인 장소 사진만 저장한다. 영수증이나 일기 사진은 건드리지 않는다
   if (/\/storage\/v1\/object\/public\/photos\/[^/]+\/places\//.test(url.pathname)) return event.respondWith(cacheFirst(request));
+  // 한 번 본 동선 지도는 지하철처럼 연결이 끊긴 곳에서도 보인다
+  if (url.hostname === "tiles.openfreemap.org")
+    return event.respondWith(/^\/(styles\/|planet$)/.test(url.pathname) ? networkFirst(request) : cacheFirst(request));
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") event.respondWith(page(request, url.pathname));
   else if (/^\/(_next\/static|embroidery|icons)\//.test(url.pathname)) event.respondWith(cacheFirst(request));

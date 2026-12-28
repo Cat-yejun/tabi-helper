@@ -17,13 +17,12 @@ import { daysBetween, formatDay, formatMonthDay } from "@/lib/date";
 import { patchFor } from "@/lib/embroidery";
 import { formatTotal } from "@/lib/money";
 import { pickNowNext, type NowNext } from "@/lib/now-next";
-import { readLocal, writeLocal } from "@/lib/storage";
+import { FOLD_KEY, readLocal, writeLocal } from "@/lib/storage";
 import { BOOKING_LABEL, hoursLabel, needsHoursCheck, placeQuery, swapAlternative, takesBooking, transitUrl } from "@/lib/trip-items";
 import { tripDays } from "@/lib/trips";
 import type { Itinerary, ItineraryItem } from "@/lib/types";
 
 const COVER_KEY = "tabi:cover";
-const FOLD_KEY = "tabi:fold";
 
 export default function TodayPage() {
   const { trip, data } = useTrip();

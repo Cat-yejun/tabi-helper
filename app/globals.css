@@ -427,6 +427,93 @@ button {
   font-size: 13px;
 }
 
+/* ---------- 동선 지도 ---------- */
+.pin,
+.pin-no {
+  background: #0b6b71;
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+.pin {
+  min-width: 30px;
+  min-height: 0;
+  padding: 0 7px;
+  border: 2px solid #fff;
+  border-radius: 99px;
+  box-shadow: 0 1px 5px #0006;
+  font: 700 14px/26px -apple-system, system-ui, sans-serif;
+}
+.pin b {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 3px);
+  transform: translateX(-50%);
+  padding: 0 8px;
+  border-radius: 99px;
+  background: inherit;
+  font-size: 13px;
+  line-height: 22px;
+}
+.pin-no {
+  display: inline-block;
+  min-width: 21px;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 99px;
+  font-size: 12px;
+  line-height: 21px;
+  vertical-align: 1px;
+}
+.pin-past {
+  background: #7b808d;
+}
+.pin-next {
+  background: #855a08;
+}
+.pin-now {
+  background: #b93325;
+}
+.pin.pin-now {
+  min-width: 40px;
+  font-size: 17px;
+  line-height: 36px;
+  box-shadow: 0 0 0 5px #b9332540, 0 1px 5px #0006;
+}
+.pin.pin-now b {
+  bottom: calc(100% + 8px);
+}
+.pin-me {
+  z-index: 5;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #2f6fe4;
+  box-shadow: 0 0 0 6px #2f6fe433, 0 1px 5px #0006;
+}
+.maplibregl-map {
+  font: inherit;
+}
+.maplibregl-ctrl-attrib-button {
+  min-height: 0;
+}
+.maplibregl-popup {
+  z-index: 5;
+}
+.maplibregl-popup-content {
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: #24304a;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.maplibregl-ctrl-group button {
+  width: 40px;
+  height: 40px;
+}
+
 /* ---------- 도장 ---------- */
 .stamp {
   display: block;
