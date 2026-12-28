@@ -18,7 +18,7 @@ import { patchFor } from "@/lib/embroidery";
 import { formatTotal } from "@/lib/money";
 import { pickNowNext, type NowNext } from "@/lib/now-next";
 import { readLocal, writeLocal } from "@/lib/storage";
-import { hoursLabel, needsHoursCheck, placeQuery, swapAlternative, transitUrl } from "@/lib/trip-items";
+import { BOOKING_LABEL, hoursLabel, needsHoursCheck, placeQuery, swapAlternative, takesBooking, transitUrl } from "@/lib/trip-items";
 import { tripDays } from "@/lib/trips";
 import type { Itinerary, ItineraryItem } from "@/lib/types";
 
@@ -171,12 +171,16 @@ function Now({ pick, today, primary, last }: { pick: Extract<NowNext, { item: It
           {who && <span>{who}</span>}
         </p>
       )}
-      {(item.booking_status === "needed" || needsHoursCheck(item, today)) && (
+      {(takesBooking(item) || needsHoursCheck(item, today)) && (
         <p className="mt-1 flex flex-wrap gap-x-4 font-bold">
-          {item.booking_status === "needed" && <span className="text-torii">예약 전</span>}
+          {takesBooking(item) && (
+            <span className={item.booking_status === "needed" ? "text-torii" : "text-transit"}>{BOOKING_LABEL[item.booking_status]} {item.booking_time}</span>
+          )}
           {needsHoursCheck(item, today) && <span className="text-amber">{hoursLabel(item)}</span>}
         </p>
       )}
+
+      {takesBooking(item) && item.booking_note && <p className="mt-1">{item.booking_note}</p>}
 
       <a className="stitch mt-4" href={route?.url || transitUrl(query)} target="_blank" rel="noopener noreferrer"><span>{route ? "이동 경로 열기" : "전철 길찾기"}</span></a>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">

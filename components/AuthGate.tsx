@@ -9,6 +9,7 @@ import { clearBundles } from "@/lib/offline";
 import { EMBLEM } from "@/lib/embroidery";
 import TripProvider, { OfflineBanner } from "@/components/TripProvider";
 import Nav from "@/components/Nav";
+import { UpdateBanner } from "@/components/Update";
 import { CoverSeam } from "@/components/Cover";
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
@@ -82,6 +83,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <TripProvider key={user.id} userId={user.id}>
         <div className="flex min-h-dvh flex-col">
           <OfflineBanner />
+          <UpdateBanner />
           <main className="flex-1">{children}</main>
           <Nav />
         </div>

@@ -42,7 +42,8 @@ export function swapAlternative(x: ItineraryItem, index: number): Partial<Itiner
   const alt = x.alternatives[index];
   const original: Alternative = {
     name: x.place, map_query: x.map_query, price_text: x.price_text, note: x.note,
-    links: x.links, booking_status: x.booking_status, address: x.address, lat: x.lat, lng: x.lng, photo_url: x.photo_url,
+    links: x.links, booking_status: x.booking_status, booking_time: x.booking_time, booking_note: x.booking_note,
+    address: x.address, lat: x.lat, lng: x.lng, photo_url: x.photo_url,
   };
   return {
     place: alt.name,
@@ -51,6 +52,8 @@ export function swapAlternative(x: ItineraryItem, index: number): Partial<Itiner
     note: alt.note ?? null,
     links: alt.links ?? [],
     booking_status: alt.booking_status ?? "none",
+    booking_time: alt.booking_time ?? null,
+    booking_note: alt.booking_note ?? null,
     address: alt.address ?? null,
     lat: alt.lat ?? null,
     lng: alt.lng ?? null,
@@ -59,6 +62,10 @@ export function swapAlternative(x: ItineraryItem, index: number): Partial<Itiner
     hours_checked: false,
   };
 }
+
+// 예약이 필요한 상태에서만 예약 시간과 번호를 적는다
+export const takesBooking = (x: Pick<Partial<ItineraryItem>, "booking_status">): boolean =>
+  x.booking_status === "needed" || x.booking_status === "booked";
 
 // 하루를 대표하는 제목: 그날의 주요 볼거리 두 곳
 export function dayTitle(items: ItineraryItem[]): string {

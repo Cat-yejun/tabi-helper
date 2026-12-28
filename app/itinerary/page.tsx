@@ -14,9 +14,10 @@ import { useTokyoNow, useTrip } from "@/components/TripProvider";
 import { formatDay } from "@/lib/date";
 import { patchFor } from "@/lib/embroidery";
 import { byTime, clock } from "@/lib/now-next";
-import { supabase } from "@/lib/supabase";
-import { Lightbox } from "@/components/ui";
-import { BOOKING_LABEL, dayTitle, mapUrl, needsHoursCheck, placeQuery, swapAlternative, transitUrl } from "@/lib/trip-items";
+import { dataUrlToFile, fileToResizedDataUrl } from "@/lib/image";
+import { supabase, uploadPhoto } from "@/lib/supabase";
+import { Field, Lightbox, Sheet } from "@/components/ui";
+import { BOOKING_LABEL, dayTitle, mapUrl, needsHoursCheck, placeQuery, swapAlternative, takesBooking, transitUrl } from "@/lib/trip-items";
 import { tripDays } from "@/lib/trips";
 import { PLAN_CATEGORIES, type BookingStatus, type Itinerary, type ItineraryItem } from "@/lib/types";
 
@@ -63,6 +64,17 @@ function ItineraryInner() {
 
   async function saveItem() {
     if (!editing || !trip) return;
+    let photo_url = editing.photo_url || null;
+    if (photo_url?.startsWith("data:")) {
+      try {
+        // places 폴더의 사진만 서비스 워커가 저장해 오프라인에서도 보여준다
+        photo_url = await uploadPhoto(dataUrlToFile(photo_url, "place.jpg"), "places");
+      } catch (e: any) {
+        return alert("사진을 올리지 못했어요: " + e.message);
+      }
+      setEditing({ ...editing, photo_url }); // 일정 저장이 실패해도 다시 올리지 않는다
+    }
+    const booking = takesBooking(editing);
     // 화면에서 고친 값만 저장한다. 대안, 링크, 도장처럼 여기서 다루지 않는 값은 건드리지 않는다
     const payload: Partial<ItineraryItem> = {
       day_date: editing.day_date || null,
@@ -77,11 +89,15 @@ function ItineraryInner() {
       people_note: editing.people_note || null,
       is_optional: !!editing.is_optional,
       booking_status: editing.booking_status || "none",
+      booking_time: (booking && editing.booking_time) || null,
+      booking_note: (booking && editing.booking_note?.trim()) || null,
+      hours_checked: !!editing.hours_checked,
+      photo_url,
     };
     const before = items.find((x) => x.id === editing.id);
     if (before) {
       if (before.place !== payload.place || before.map_query !== payload.map_query)
-        Object.assign(payload, { lat: null, lng: null, hours_checked: false });
+        Object.assign(payload, { lat: null, lng: null, hours_checked: !before.hours_checked && payload.hours_checked });
       await updateItem(before.id, payload);
     } else {
       const { error } = await supabase.from("itinerary_items").insert({ ...payload, itinerary_id: trip.id, sort_order: items.length });
@@ -95,7 +111,8 @@ function ItineraryInner() {
   async function removeItem(it: ItineraryItem) {
     if (!confirm(`'${it.place}' 일정을 삭제할까요?`)) return;
     const { error } = await supabase.from("itinerary_items").delete().eq("id", it.id);
-    if (error) alert("삭제하지 못했어요: " + error.message);
+    if (error) return alert("삭제하지 못했어요: " + error.message);
+    setEditing(null);
     await reload();
   }
 
@@ -135,8 +152,8 @@ function ItineraryInner() {
             <div>
               {list.map((it, i) => (
                 <Stop
-                  key={it.id} it={it} today={today} last={i === list.length - 1}
-                  onZoom={setZoomed} onEdit={() => setEditing(it)} onRemove={() => removeItem(it)}
+                  key={it.id} it={it} last={i === list.length - 1}
+                  onZoom={setZoomed} onEdit={() => setEditing(it)}
                 />
               ))}
             </div>
@@ -165,7 +182,12 @@ function ItineraryInner() {
         }
       />
       {aiSheet}
-      {editing && <ItemSheet item={editing} onChange={setEditing} onClose={() => setEditing(null)} onSave={saveItem} />}
+      {editing && (
+        <ItemSheet
+          item={editing} today={today} onChange={setEditing} onClose={() => setEditing(null)} onSave={saveItem}
+          onRemove={() => removeItem(items.find((x) => x.id === editing.id)!)}
+        />
+      )}
       {editingTrip && <TripSheet trip={trip} onClose={() => setEditingTrip(false)} />}
       {zoomed && <Lightbox src={zoomed} onClose={() => setZoomed(null)} />}
     </>
@@ -177,12 +199,10 @@ const STATUS_COLOR: Record<BookingStatus, string> = {
 };
 
 // 시간, 동그라미, 다음 일정까지 이어지는 세로선. 가볼 곳의 동그라미는 도장 자리다
-function Stop({ it, today, last, onZoom, onEdit, onRemove }: {
-  it: ItineraryItem; today: string; last: boolean; onZoom: (url: string) => void; onEdit: () => void; onRemove: () => void;
+function Stop({ it, last, onZoom, onEdit }: {
+  it: ItineraryItem; last: boolean; onZoom: (url: string) => void; onEdit: () => void;
 }) {
   const { offline, updateItem } = useTrip();
-  const [open, setOpen] = useState(false);
-  const unchecked = needsHoursCheck(it, today);
   const move = it.category === "이동";
   const route = move && it.links.some((l) => l.label === "이동 경로");
   // 하루 인원은 위에 적혀 있으니 "부모님", "여기부터 4명"처럼 달라지는 것만 쓴다
@@ -215,9 +235,12 @@ function Stop({ it, today, last, onZoom, onEdit, onRemove }: {
         {(facts.length > 0 || it.booking_status !== "none") && (
           <p className="mt-0.5 flex flex-wrap gap-x-3 text-[14px] font-medium">
             {facts.map((x) => <span key={String(x)}>{x}</span>)}
-            {it.booking_status !== "none" && <span className={STATUS_COLOR[it.booking_status]}>{BOOKING_LABEL[it.booking_status]}</span>}
+            {it.booking_status !== "none" && (
+              <span className={STATUS_COLOR[it.booking_status]}>{BOOKING_LABEL[it.booking_status]} {takesBooking(it) && it.booking_time}</span>
+            )}
           </p>
         )}
+        {takesBooking(it) && it.booking_note && <p className="text-[14px]">{it.booking_note}</p>}
         <div className="mt-2 flex flex-wrap gap-x-1.5 gap-y-2">
           {!route && <a className="mini" href={mapUrl(placeQuery(it))} target="_blank" rel="noopener noreferrer">지도</a>}
           {!move && <a className="mini" href={transitUrl(placeQuery(it))} target="_blank" rel="noopener noreferrer">전철 길찾기</a>}
@@ -232,76 +255,42 @@ function Stop({ it, today, last, onZoom, onEdit, onRemove }: {
           {!it.visited_at && it.alternatives.map((a, i) => (
             <button key={i} className="mini" disabled={offline} onClick={() => updateItem(it.id, swapAlternative(it, i))}>대신 {a.name}</button>
           ))}
-          <button className="min-h-[36px] px-2 text-[13px] text-muted underline underline-offset-4" aria-expanded={open} aria-label={`${it.place} 고치기`} onClick={() => setOpen(!open)}>
-            {open ? "접기" : "고치기"}
+          <button className="min-h-[36px] px-2 text-[13px] text-muted underline underline-offset-4 disabled:opacity-40" aria-label={`${it.place} 고치기`} disabled={offline} onClick={onEdit}>
+            고치기
           </button>
         </div>
-
-        {open && (
-          <div className="clear-both space-y-2 pt-3">
-            <select
-              className="field" aria-label="예약 상태" value={it.booking_status} disabled={offline}
-              onChange={(e) => updateItem(it.id, { booking_status: e.target.value as BookingStatus })}
-            >
-              {Object.entries(BOOKING_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-            {(unchecked || it.hours_checked) && (
-              <label className="flex min-h-[44px] items-center gap-3 text-sm">
-                <input
-                  type="checkbox" className="box" checked={it.hours_checked} disabled={offline}
-                  onChange={(e) => updateItem(it.id, { hours_checked: e.target.checked })}
-                />
-                영업시간을 확인했어요
-              </label>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <button className="btn-ghost" disabled={offline} onClick={onEdit}>내용 수정</button>
-              <button className="btn-ghost text-torii" disabled={offline} onClick={onRemove}>삭제</button>
-            </div>
-          </div>
-        )}
       </div>
     </article>
   );
 }
 
-function Sheet({ title, children, onClose, onSave, disabled }: {
-  title: string; children: React.ReactNode; onClose: () => void; onSave: () => void | Promise<void>; disabled?: boolean;
-}) {
-  const [saving, setSaving] = useState(false);
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-paper p-4" role="dialog" aria-modal="true" aria-label={title}>
-        <h2 className="mb-3 text-lg font-bold">{title}</h2>
-        <div className="space-y-3">{children}</div>
-        <div className="sticky -bottom-4 -mx-4 mt-4 flex gap-2 bg-paper px-4 py-3">
-          <button className="btn-ghost flex-1" onClick={onClose} disabled={saving}>취소</button>
-          <button
-            className="btn-primary flex-1" disabled={disabled || saving}
-            onClick={async () => { setSaving(true); await onSave(); setSaving(false); }}
-          >
-            {saving ? "저장 중…" : "저장"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="block min-w-0 text-sm"><span className="text-muted">{label}</span><span className="mt-1 block">{children}</span></label>;
-}
-
-function ItemSheet({ item, onChange, onClose, onSave }: {
-  item: Partial<ItineraryItem>; onChange: (i: Partial<ItineraryItem>) => void; onClose: () => void; onSave: () => Promise<void>;
+function ItemSheet({ item, today, onChange, onClose, onSave, onRemove }: {
+  item: Partial<ItineraryItem>; today: string; onChange: (i: Partial<ItineraryItem>) => void;
+  onClose: () => void; onSave: () => Promise<void>; onRemove: () => void;
 }) {
   const up = (p: Partial<ItineraryItem>) => onChange({ ...item, ...p });
-  const text = (key: "place" | "map_query" | "address" | "price_text" | "people_note", placeholder = "") => (
+  async function pickPhoto(file?: File) {
+    if (!file) return;
+    try {
+      up({ photo_url: await fileToResizedDataUrl(file, 1200) });
+    } catch {
+      alert("이 사진은 열 수 없어요. 다른 사진을 골라 주세요.");
+    }
+  }
+  const text = (key: "place" | "map_query" | "address" | "price_text" | "people_note" | "booking_note", placeholder = "") => (
     <input className="field" placeholder={placeholder} value={item[key] || ""} onChange={(e) => up({ [key]: e.target.value })} />
   );
   return (
     <Sheet title={item.id ? "일정 수정" : "일정 추가"} onClose={onClose} onSave={onSave} disabled={!item.place?.trim()}>
       <Field label="장소">{text("place")}</Field>
+      <div className="flex items-center gap-3">
+        {item.photo_url && <PlacePhoto key={item.photo_url} src={item.photo_url} className="h-[84px] w-[106px]" />}
+        <label className="btn-ghost flex-1 cursor-pointer focus-within:outline focus-within:outline-2">
+          {item.photo_url ? "사진 바꾸기" : "사진 넣기"}
+          <input type="file" accept="image/*" className="sr-only" onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        {item.photo_url && <button className="link text-torii" aria-label="사진 빼기" onClick={() => up({ photo_url: null })}>빼기</button>}
+      </div>
       <Field label="일본어 이름 (길찾기와 보여주기에 써요)">{text("map_query", "예: 東京駅")}</Field>
       <Field label="날짜">
         <input type="date" className="field" value={item.day_date || ""} onChange={(e) => up({ day_date: e.target.value })} />
@@ -319,6 +308,12 @@ function ItemSheet({ item, onChange, onClose, onSave }: {
             {Object.entries(BOOKING_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </Field>
+        {takesBooking(item) && (
+          <>
+            <Field label="예약 시간"><input type="time" className="field" value={clock(item.booking_time ?? null) || ""} onChange={(e) => up({ booking_time: e.target.value })} /></Field>
+            <Field label="예약 이름이나 번호">{text("booking_note")}</Field>
+          </>
+        )}
         <Field label="가격">{text("price_text")}</Field>
         <Field label="인원">{text("people_note", "예: 3명")}</Field>
       </div>
@@ -330,6 +325,13 @@ function ItemSheet({ item, onChange, onClose, onSave }: {
         <input type="checkbox" className="box" checked={!!item.is_optional} onChange={(e) => up({ is_optional: e.target.checked })} />
         가도 되고 안 가도 되는 선택 일정
       </label>
+      {item.id && (item.hours_checked || needsHoursCheck(item as ItineraryItem, today)) && (
+        <label className="flex min-h-[44px] items-center gap-3">
+          <input type="checkbox" className="box" checked={!!item.hours_checked} onChange={(e) => up({ hours_checked: e.target.checked })} />
+          영업시간을 확인했어요
+        </label>
+      )}
+      {item.id && <button className="link text-torii" onClick={onRemove}>이 일정 삭제</button>}
     </Sheet>
   );
 }

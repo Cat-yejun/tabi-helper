@@ -18,6 +18,8 @@ export type Expense = {
 export type Profile = { id: string; username: string };
 export type TripMember = { itinerary_id: string; user_id: string; role: "owner" | "member"; username?: string };
 
+export type TripPerson = { id: string; name: string; sort_order: number };
+
 export type ShoppingItem = {
   id: string;
   created_at?: string;
@@ -29,6 +31,7 @@ export type ShoppingItem = {
   qty: number;
   category: string;
   itinerary_id?: string | null;
+  person_id: string | null; // 비어 있으면 함께 사는 물건
 };
 
 export const SHOPPING_CATEGORIES = ["식품", "기념품", "화장품", "약", "패션", "기타"] as const;
@@ -76,6 +79,8 @@ export type Alternative = {
   note?: string | null;
   links?: Link[];
   booking_status?: BookingStatus;
+  booking_time?: string | null;
+  booking_note?: string | null;
   address?: string | null;
   lat?: number | null;
   lng?: number | null;
@@ -110,6 +115,8 @@ export type ItineraryItem = {
   end_time: string | null;
   map_query: string | null;
   booking_status: BookingStatus;
+  booking_time: string | null; // "HH:MM"
+  booking_note: string | null; // 예약한 이름이나 번호
   hours_checked: boolean;
   price_text: string | null;
   is_optional: boolean;

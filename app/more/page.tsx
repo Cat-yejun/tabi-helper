@@ -5,6 +5,7 @@ import Icon, { type IconName } from "@/components/Icon";
 import Passport, { PageTitle } from "@/components/Passport";
 import TripPicker from "@/components/TripPicker";
 import { useTrip } from "@/components/TripProvider";
+import { UpdateButton } from "@/components/Update";
 import { toTokyo } from "@/lib/date";
 
 const LINKS: { href: string; label: string; icon: IconName }[] = [
@@ -32,6 +33,7 @@ export default function MorePage() {
         </>
       }
       bottom={
+        <>
         <ul className="stitched">
           {LINKS.map((l) => (
             <li key={l.href}>
@@ -42,6 +44,8 @@ export default function MorePage() {
             </li>
           ))}
         </ul>
+        <UpdateButton />
+        </>
       }
     />
   );

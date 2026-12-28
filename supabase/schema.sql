@@ -578,3 +578,10 @@ commit;
 
 -- 마이그레이션 12: 날짜별 주제 {"2026-01-01": {"title", "subtitle", "route"}} (재실행 가능)
 alter table itineraries add column if not exists day_themes jsonb;
+
+-- 마이그레이션 13: 사람별 쇼핑 목록과 예약 내용 (재실행 가능)
+-- person_id 가 비어 있으면 '함께' 목록. 사람을 지우면 그 사람 물건도 함께 목록으로 옮겨진다
+alter table shopping_items add column if not exists person_id uuid references trip_people(id) on delete set null;
+alter table itinerary_items
+  add column if not exists booking_time text,
+  add column if not exists booking_note text;
